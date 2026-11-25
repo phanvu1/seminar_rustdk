@@ -49,3 +49,14 @@ chmod +x run_vynex.sh
 ./run_vynex.sh
 ```
 Lựa chọn [1] để mở Manager hoặc [2] để mở Client.
+
+---
+
+### BƯỚC 3: GỠ BỎ ỨNG DỤNG (KHI CẦN XÓA SẠCH SẼ)
+
+Nếu bạn muốn xóa hoàn toàn Vynex Client và Vynex Manager khỏi máy Ubuntu:
+```bash
+chmod +x uninstall.sh
+sudo ./uninstall.sh
+```
+Script sẽ tự động gỡ bỏ gói RustDesk, xóa shortcut trên Desktop, dọn sạch cấu hình và tắt kết nối VPN an toàn.
