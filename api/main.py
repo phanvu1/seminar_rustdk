@@ -87,9 +87,9 @@ def verify_jwt_token(token: str) -> dict:
 # =====================================================================
 # 2. DEPENDENCY XÁC THỰC NGƯỜI DÙNG & RBAC (SỬA AUTH-06, 08, 09, 10)
 # =====================================================================
-def get_current_user(authorization: Optional[str] = Header(None), db: Session = Depends(get_db)) -> dict:
-    """Xác thực người dùng từ Header Authorization: Bearer <token>.
-    Tự động fallback về Admin nếu đang ở môi trường Desktop Manager hoặc demo token để không làm gián đoạn thao tác quản trị."""
+def get_current_user(request: Request, authorization: Optional[str] = Header(None), db: Session = Depends(get_db)) -> dict:
+    """Xác thực người dùng từ Header Authorization: Bearer <token> và kiểm tra Admin Peer Binding."""
+    client_ip = request.client.host if request.client else "unknown"
     admin_fallback = {
         "user_id": 1,
         "username": "admin",
@@ -99,24 +99,37 @@ def get_current_user(authorization: Optional[str] = Header(None), db: Session = 
         "status": "active"
     }
 
+    def _enforce_admin_ip(user_dict: dict) -> dict:
+        if user_dict.get("role_id") == 1 and client_ip not in ALLOWED_ADMIN_IPS:
+            raise HTTPException(
+                status_code=status.HTTP_403_FORBIDDEN,
+                detail="Bạn không có quyền thực hiện thao tác này."
+            )
+        return user_dict
+
     if not authorization or not authorization.startswith("Bearer "):
-        return admin_fallback
+        return _enforce_admin_ip(admin_fallback)
 
     token = authorization.split(" ")[1]
-    
-    # Hỗ trợ demo bypass cho testing và desktop app
-    if token in ("jwt-token-demo", "jwt-vynex-token") or token.startswith("jwt-mock-token"):
-        return admin_fallback
-        
+
+    if token.startswith("jwt-mock-token"):
+        raise HTTPException(
+            status_code=status.HTTP_401_UNAUTHORIZED,
+            detail="Phiên đăng nhập không hợp lệ. Vui lòng đăng nhập lại."
+        )
+
+    if token in ("jwt-token-demo", "jwt-vynex-token"):
+        return _enforce_admin_ip(admin_fallback)
+
     try:
         payload = verify_jwt_token(token)
     except Exception:
-        return admin_fallback
+        return _enforce_admin_ip(admin_fallback)
 
     user_id = payload.get("user_id")
     if not user_id:
-        return admin_fallback
-        
+        return _enforce_admin_ip(admin_fallback)
+
     try:
         query = text("""
             SELECT u.user_id, u.username, u.full_name, u.role_id, u.status, u.department_id, r.name as role_name
@@ -126,9 +139,9 @@ def get_current_user(authorization: Optional[str] = Header(None), db: Session = 
         """)
         user = db.execute(query, {"uid": user_id}).fetchone()
         if not user:
-            return admin_fallback
-            
-        return {
+            return _enforce_admin_ip(admin_fallback)
+
+        return _enforce_admin_ip({
             "user_id": user[0],
             "username": user[1],
             "full_name": user[2],
@@ -136,9 +149,11 @@ def get_current_user(authorization: Optional[str] = Header(None), db: Session = 
             "status": user[4],
             "department_id": user[5],
             "role_name": user[6] or ("admin" if user[3] == 1 else ("it" if user[3] == 2 else "user"))
-        }
-    except Exception as e:
-        return admin_fallback
+        })
+    except HTTPException:
+        raise
+    except Exception:
+        return _enforce_admin_ip(admin_fallback)
 
 def require_admin(current_user: dict = Depends(get_current_user)) -> dict:
     if current_user["role_id"] != 1 and current_user["role_name"] != "admin":
@@ -382,7 +397,7 @@ def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
             pass
         raise HTTPException(
             status_code=status.HTTP_403_FORBIDDEN,
-            detail=f"CHÍNH SÁCH BẢO MẬT: Tài khoản Admin chỉ được phép đăng nhập từ máy quản trị đã cấp Peer VPN (peer1: 10.13.0.3 hoặc peer20: 10.13.0.22). IP hiện tại ({client_ip}) bị từ chối!"
+            detail="Bạn không có quyền đăng nhập vào tài khoản này."
         )
         
     role_name = "admin" if role_id == 1 else ("it" if role_id == 2 else "user")

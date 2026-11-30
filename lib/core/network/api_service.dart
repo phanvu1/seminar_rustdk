@@ -134,50 +134,14 @@ class ApiService extends ChangeNotifier {
       }
     }
 
-    // Nếu không kết nối được máy chủ VPN hoặc Public API, kiểm tra bộ nhớ mock
-    // TUYỆT ĐỐI KHÔNG FALLBACK VỀ TÀI KHOẢN ADMIN NẾU KHÔNG PHẢI ADMIN!
+    // Không cho phép đăng nhập offline khi không kết nối được máy chủ (chống bypass VPN / Admin Peer Binding)
     _isBackendConnected = false;
     notifyListeners();
-
-    final localMatches = MockDataService().users.where((u) => u.username.toLowerCase() == cleanU).toList();
-    if (localMatches.isNotEmpty) {
-      final u = localMatches.first;
-      if (u.status != 'active') {
-        return {
-          'success': false,
-          'isLocked': true,
-          'message': 'Tài khoản \'${u.username}\' đang ở trạng thái bị khóa.',
-        };
-      }
-      if (cleanP == '123' || cleanP == '123456') {
-        _jwtToken = 'jwt-mock-token-${u.userId}';
-        return {
-          'success': true,
-          'isFallback': true,
-          'token': _jwtToken,
-          'user': {
-            'user_id': u.userId,
-            'username': u.username,
-            'full_name': u.fullName,
-            'role_id': u.role.roleId,
-            'role_name': u.role == UserRole.admin ? 'admin' : (u.role == UserRole.it ? 'it' : 'user'),
-            'department_id': u.departmentId,
-            'status': u.status,
-          },
-        };
-      } else {
-        return {
-          'success': false,
-          'isLocked': false,
-          'message': 'Sai mật khẩu (Mặc định: 123).',
-        };
-      }
-    }
 
     return {
       'success': false,
       'isLocked': false,
-      'message': 'Không tìm thấy tài khoản \'$cleanU\' trên hệ thống.\nVui lòng kiểm tra lại tên đăng nhập hoặc liên hệ Quản trị viên.',
+      'message': 'Không thể kết nối đến máy chủ. Vui lòng bật VPN và thử lại.',
     };
   }
 
