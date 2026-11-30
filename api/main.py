@@ -1221,7 +1221,7 @@ def _auto_track_session(db: Session, it_uid: int, target_device_id: int):
         src_did = src_row[0] if src_row else target_device_id
         db.execute(text("""
             INSERT INTO RemoteSessions (it_user_id, target_user_id, source_device_id, target_device_id, connection_type, start_time, status, notes)
-            VALUES (:it_uid, :t_uid, :s_did, :t_did, 'direct', CURRENT_TIMESTAMP, 'active', 'Auto-tracked via Vynex Permission Guard')
+            VALUES (:it_uid, :t_uid, :s_did, :t_did, 'direct', CURRENT_TIMESTAMP, 'started', 'Auto-tracked via Vynex Permission Guard')
         """), {"it_uid": it_uid, "t_uid": target_uid, "s_did": src_did, "t_did": target_device_id})
         db.commit()
     except Exception:
