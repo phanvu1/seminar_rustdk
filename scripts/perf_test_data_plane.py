@@ -73,11 +73,11 @@ def main():
             print(f"  [Warn] Could not fetch VPS stats: {e}")
 
     max_relay = int(args.vps_bandwidth_mbps // args.relay_per_session_mbps)
+    max_nat = int(args.vps_bandwidth_mbps // 2.5)
     print("=== 3. DATA PLANE CAPACITY ESTIMATE ===")
-    print(f"  VPS Bandwidth          : {args.vps_bandwidth_mbps} Mbps")
-    print(f"  Relay 1080p / session  : ~{args.relay_per_session_mbps} Mbps")
-    print(f"  Max concurrent Relays  : ~{max_relay} sessions (hbbr)")
-    print("  P2P / Direct IP        : Does not consume Relay CPU/protocol overhead")
+    print(f"  VPS Bandwidth            : {args.vps_bandwidth_mbps} Mbps")
+    print(f"  Relay 1080p / session    : ~{args.relay_per_session_mbps} Mbps -> Max ~{max_relay} sessions (hbbr)")
+    print(f"  NAT / Direct WireGuard   : ~2.5 Mbps -> Max ~{max_nat} sessions (pure Internet P2P = 0 VPS BW)")
 
 
 if __name__ == "__main__":

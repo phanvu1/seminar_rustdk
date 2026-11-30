@@ -175,14 +175,27 @@ class _PerformancePageState extends State<PerformancePage> {
             ),
             const SizedBox(height: 20),
 
-            // Capacity Estimation Card
+            // Capacity Estimation Card (Live Data Plane: NAT vs Relay)
             Builder(builder: (context) {
+              final dp = (_metrics!['data_plane'] as Map?) ?? {};
               final activeSess = (counts['active_sessions'] ?? 0) as int;
+              final activeNat = (counts['active_nat_sessions'] ?? 0) as int;
+              final activeRelay = (counts['active_relay_sessions'] ?? 0) as int;
               final onlineDev = (counts['devices_online'] ?? 0) as int;
-              const maxRelay1080p = 25;
+
+              final vpsBw = (dp['vps_bandwidth_mbps'] ?? 100.0).toDouble();
+              final usedMbps = (dp['used_mbps'] ?? 0.0).toDouble();
+              final freeMbps = (dp['free_mbps'] ?? vpsBw).toDouble();
+              final wgMbps = (dp['wg_mbps'] ?? 0.0).toDouble();
+              final remNat = (dp['remaining_nat_sessions'] ?? 40);
+              final remRelay = (dp['remaining_relay_sessions'] ?? 25);
+              final natCost = (dp['nat_cost_mbps'] ?? 2.5);
+              final relayCost = (dp['relay_cost_mbps'] ?? 4.0);
+
               final benchRps = _benchResult != null ? (double.tryParse('${_benchResult!['rps']}') ?? 15.0) : 15.0;
               final estControlDevices = (benchRps * 5).round();
-              final relayRatio = (activeSess / maxRelay1080p).clamp(0.0, 1.0);
+              final bwRatio = vpsBw > 0 ? (usedMbps / vpsBw).clamp(0.0, 1.0) : 0.0;
+
               return Container(
                 width: double.infinity,
                 padding: const EdgeInsets.all(20),
@@ -190,16 +203,18 @@ class _PerformancePageState extends State<PerformancePage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text('Ước tính Khả năng Chịu tải & Ngưỡng Phiên Tối đa', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const Text('Ước tính Khả năng Chịu tải & Số Phiên Còn Tạo Thêm Được', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
                     const SizedBox(height: 12),
                     Wrap(
                       spacing: 32,
                       runSpacing: 12,
                       children: [
+                        _infoChip('Băng thông VPS đang dùng', '${usedMbps.toStringAsFixed(2)} / ${vpsBw.toStringAsFixed(0)} Mbps (WG: ${wgMbps.toStringAsFixed(2)} Mbps)'),
+                        _infoChip('Băng thông còn trống', '${freeMbps.toStringAsFixed(2)} Mbps'),
+                        _infoChip('Phiên đang chạy', '$activeSess phiên (NAT/Direct: $activeNat | Relay: $activeRelay)'),
+                        _infoChip('Còn tạo thêm (NAT / Direct)', '+$remNat phiên (~$natCost Mbps/phiên)'),
+                        _infoChip('Còn tạo thêm (Relay hbbr)', '+$remRelay phiên (~$relayCost Mbps/phiên)'),
                         _infoChip('Control Plane (API + DB)', '$onlineDev / ~$estControlDevices máy active (${benchRps.toStringAsFixed(1)} req/s)'),
-                        _infoChip('Relay hbbr (1080p ~4 Mbps)', '$activeSess / ~25 phiên đồng thời (VPS 100 Mbps)'),
-                        _infoChip('WireGuard Direct (10.13.0.x)', '~20–25 phiên 1080p (~40–50 phiên 720p)'),
-                        _infoChip('P2P Internet thuần', 'Không giới hạn bởi băng thông VPS'),
                       ],
                     ),
                     const SizedBox(height: 14),
@@ -209,18 +224,18 @@ class _PerformancePageState extends State<PerformancePage> {
                           child: ClipRRect(
                             borderRadius: BorderRadius.circular(6),
                             child: LinearProgressIndicator(
-                              value: relayRatio,
+                              value: bwRatio,
                               minHeight: 8,
                               backgroundColor: borderColor,
                               valueColor: AlwaysStoppedAnimation<Color>(
-                                relayRatio > 0.8 ? AppConstants.statusRejected : AppConstants.statusOnline,
+                                bwRatio > 0.8 ? AppConstants.statusRejected : AppConstants.statusOnline,
                               ),
                             ),
                           ),
                         ),
                         const SizedBox(width: 12),
                         Text(
-                          'Tải Data Plane: $activeSess/$maxRelay1080p phiên (${(relayRatio * 100).toStringAsFixed(0)}%)',
+                          'Tải băng thông VPS: ${(bwRatio * 100).toStringAsFixed(1)}% (${usedMbps.toStringAsFixed(2)}/${vpsBw.toStringAsFixed(0)} Mbps)',
                           style: TextStyle(fontSize: 12, color: subText, fontWeight: FontWeight.w500),
                         ),
                       ],

@@ -19,12 +19,15 @@ Hệ thống đo hiệu năng được chia làm **3 phần rõ ràng** theo ki�
   4. `GET /api/permissions/check` (Chốt chặn kiểm tra quyền điều khiển từ xa)
 - **Chỉ số đo:** Throughput (`req/s`), Latency (`Avg`, `P50`, `P95`, `P99`), tỉ lệ lỗi (`%`) và mã HTTP trả về.
 
-### Phần 2 — Đo hiệu năng Data Plane & Tài nguyên VPS
-- **File:** [`scripts/perf_test_data_plane.py`](../scripts/perf_test_data_plane.py)
+### Phần 2 — Đo hiệu năng Data Plane & Số phiên còn tạo thêm được (NAT vs Relay)
+- **File:** [`scripts/perf_test_data_plane.py`](../scripts/perf_test_data_plane.py) và [`server/vynex_device_sync.py`](../server/vynex_device_sync.py)
 - **Cách hoạt động:**
-  - Đo **độ trễ mạng (RTT / Packet Loss)** qua đường hầm WireGuard (`10.13.13.1` và các peer nội bộ `10.13.0.x`).
-  - Truy vấn **`docker stats --no-stream`** trên VPS cho 5 container cốt lõi: `vynex_api`, `vynex_db`, `vynex-wireguard`, `vynex-hbbs`, `vynex-hbbr`.
-  - Tính toán **ngưỡng chịu tải tối đa** cho các phiên đi qua Relay `hbbr` dựa trên băng thông đường truyền VPS (`100 Mbps ÷ ~4 Mbps/phiên 1080p`).
+  - `vynex_device_sync.py` trên VPS đo lưu lượng thực tế qua đường hầm WireGuard (`wg show wg0 dump`) và card mạng host (`/proc/net/dev`) mỗi **3 giây** (`wg_mbps`, `host_mbps`), ghi vào bảng `SystemMetrics`.
+  - Backend `/api/system/performance` kết hợp lưu lượng thực tế đang dùng với số phiên đang chạy (`RemoteSessions` theo `connection_type` là **NAT/Direct** hay **Relay**) để tính:
+    - **Băng thông còn trống:** `free_mbps = vps_bandwidth_mbps - used_mbps`
+    - **Số phiên còn tạo thêm được qua NAT / Direct (`~2.5 Mbps/phiên`):** `remaining_nat_sessions`
+    - **Số phiên còn tạo thêm được qua Relay `hbbr` (`~4.0 Mbps/phiên`):** `remaining_relay_sessions`
+  - Ngoài ra `perf_test_data_plane.py` đo **RTT / Packet Loss** qua WireGuard và **`docker stats`** của 5 container cốt lõi (`vynex_api`, `vynex_db`, `vynex-wireguard`, `vynex-hbbs`, `vynex-hbbr`).
 
 ### Phần 3 — Giám sát hiệu năng thời gian thực trong Vynex Manager
 - **Backend ([`api/main.py`](../api/main.py)):** Thêm endpoint `GET /api/system/performance` (chỉ Admin mới gọi được qua `require_admin`):

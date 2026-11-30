@@ -1526,8 +1526,39 @@ def get_system_performance(current_user: dict = Depends(get_current_user), db: S
     devices_total = _safe_count("SELECT COUNT(*) FROM Devices WHERE deleted_at IS NULL")
     devices_online = _safe_count("SELECT COUNT(*) FROM Devices WHERE deleted_at IS NULL AND status = 'online'")
     active_sessions = _safe_count("SELECT COUNT(*) FROM RemoteSessions WHERE end_time IS NULL OR status = 'active'")
+    active_relay_sessions = _safe_count("SELECT COUNT(*) FROM RemoteSessions WHERE (end_time IS NULL OR status = 'active') AND LOWER(COALESCE(connection_type, '')) LIKE '%relay%'")
+    active_nat_sessions = max(0, active_sessions - active_relay_sessions)
     active_permissions = _safe_count("SELECT COUNT(*) FROM Permissions WHERE status = 1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())")
     pending_tickets = _safe_count("SELECT COUNT(*) FROM SupportRequests WHERE status = 'pending'")
+
+    wg_mbps = 0.0
+    host_mbps = 0.0
+    active_wg_peers = devices_online
+    try:
+        m_row = db.execute(text("SELECT wg_mbps, host_mbps, active_wg_peers FROM SystemMetrics WHERE id = 1")).fetchone()
+        if m_row:
+            wg_mbps = round(float(m_row[0] or 0.0), 2)
+            host_mbps = round(float(m_row[1] or 0.0), 2)
+            active_wg_peers = int(m_row[2] or devices_online)
+    except Exception:
+        pass
+
+    vps_bandwidth_mbps = 100.0
+    used_mbps = round(max(wg_mbps, host_mbps), 2)
+    free_mbps = round(max(0.0, vps_bandwidth_mbps - used_mbps), 2)
+
+    # Ước tính băng thông mỗi phiên: nếu đang có phiên hoạt động và có lưu lượng thực, dùng mức đo thực tế; nếu chưa có thì dùng chuẩn 1080p
+    relay_cost_mbps = 4.0
+    nat_cost_mbps = 2.5
+    if active_sessions > 0 and used_mbps >= 0.5:
+        measured_avg = used_mbps / active_sessions
+        if active_relay_sessions > 0:
+            relay_cost_mbps = round(min(max(measured_avg, 2.0), 8.0), 2)
+        if active_nat_sessions > 0:
+            nat_cost_mbps = round(min(max(measured_avg, 1.5), 6.0), 2)
+
+    remaining_relay = int(free_mbps // relay_cost_mbps) if relay_cost_mbps > 0 else 0
+    remaining_nat = int(free_mbps // nat_cost_mbps) if nat_cost_mbps > 0 else 0
 
     load_1m = 0.0
     try:
@@ -1567,8 +1598,22 @@ def get_system_performance(current_user: dict = Depends(get_current_user), db: S
             "devices_online": devices_online,
             "devices_offline": max(0, devices_total - devices_online),
             "active_sessions": active_sessions,
+            "active_nat_sessions": active_nat_sessions,
+            "active_relay_sessions": active_relay_sessions,
             "active_permissions": active_permissions,
             "pending_tickets": pending_tickets,
+        },
+        "data_plane": {
+            "vps_bandwidth_mbps": vps_bandwidth_mbps,
+            "wg_mbps": wg_mbps,
+            "host_mbps": host_mbps,
+            "used_mbps": used_mbps,
+            "free_mbps": free_mbps,
+            "active_wg_peers": active_wg_peers,
+            "relay_cost_mbps": relay_cost_mbps,
+            "nat_cost_mbps": nat_cost_mbps,
+            "remaining_relay_sessions": remaining_relay,
+            "remaining_nat_sessions": remaining_nat,
         },
         "timestamp": datetime.datetime.now().isoformat(),
     }
