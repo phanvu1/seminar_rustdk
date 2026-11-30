@@ -166,6 +166,13 @@ class _OverviewPageState extends State<OverviewPage> {
     final targetDeviceName = device?.name ?? 'Thiết bị $targetId';
     final targetVynexId = device?.vynexId ?? targetId;
 
+    // Ghi nhận phiên kết nối lên VPS (bao gồm cả Admin và IT)
+    await ApiService().checkPermission(
+      userId: auth.currentUser.userId,
+      deviceId: targetDeviceId,
+      rustdeskId: targetVynexId,
+    );
+
     final sessionToken = permService.generateSessionToken(auth.currentUser.userId, targetDeviceId);
     final inputPassword = _remotePasswordController.text.trim();
     final launchResult = await VynexLauncherService.launchClient(

@@ -1147,6 +1147,13 @@ class _DevicesPageState extends State<DevicesPage> {
                                     return;
                                   }
 
+                                  // Ghi nhận phiên kết nối lên VPS (bao gồm cả Admin và IT)
+                                  await ApiService().checkPermission(
+                                    userId: auth.currentUser.userId,
+                                    deviceId: dev.deviceId,
+                                    rustdeskId: dev.vynexId,
+                                  );
+
                                   final token = permService.generateSessionToken(auth.currentUser.userId, dev.deviceId);
                                   final launchResult = await VynexLauncherService.launchClient(
                                     vynexId: dev.vynexId,
