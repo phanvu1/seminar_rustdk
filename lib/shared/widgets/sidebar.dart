@@ -95,7 +95,7 @@ class Sidebar extends StatelessWidget {
         id: 'performance',
         title: 'Hiệu năng & Giám sát',
         icon: Icons.speed_rounded,
-        allowedRoles: [UserRole.admin],
+        allowedRoles: [UserRole.admin, UserRole.it],
       ),
       SidebarItem(
         id: 'settings',

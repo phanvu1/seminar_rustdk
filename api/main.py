@@ -1505,8 +1505,13 @@ def create_activity_log(req: ActivityLogCreate, db: Session = Depends(get_db)):
 
 
 @app.get("/api/system/performance")
-def get_system_performance(current_user: dict = Depends(require_admin), db: Session = Depends(get_db)):
-    """Giám sát hiệu năng thời gian thực của Control Plane (API, MySQL, tài nguyên hệ thống)."""
+def get_system_performance(current_user: dict = Depends(get_current_user), db: Session = Depends(get_db)):
+    """Giám sát hiệu năng thời gian thực của Control Plane (Admin & IT)."""
+    if current_user.get("role_id") not in (1, 2) and current_user.get("role_name") not in ("admin", "it"):
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail="Chỉ Admin hoặc IT mới có quyền xem thông số hiệu năng."
+        )
     t0 = time.perf_counter()
     db.execute(text("SELECT 1")).scalar()
     db_latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
