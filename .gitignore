@@ -35,4 +35,8 @@ server/.env
 # Archives & Temporary files
 *.zip
 *.tar.gz
+!releases/*.zip
+!releases/*.tar.gz
+!dist/portal/*.zip
+!dist/portal/*.tar.gz
 scratch/

@@ -1,8 +1,10 @@
 import 'dart:io';
-import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
+import 'package:excel/excel.dart' as xl;
+import 'package:pdf/pdf.dart';
+import 'package:pdf/widgets.dart' as pw;
 import '../../core/constants.dart';
 import '../../core/network/api_service.dart';
 import '../../models/remote_session_model.dart';
@@ -71,93 +73,370 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
     super.dispose();
   }
 
-  Future<void> _exportReport(String type) async {
-    final isPdf = type == 'PDF';
-    final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
-    final displayDate = DateFormat('dd/MM/yyyy HH:mm:ss').format(DateTime.now());
-    final fileName = isPdf ? 'Vynex_BaoCao_HoTro_$dateStr.pdf' : 'Vynex_DuLieu_HoTro_$dateStr.csv';
-
-    // Xác định thư mục Downloads hoặc Documents của Windows
+  String _resolveExportPath(String fileName) {
+    final sep = Platform.pathSeparator;
     String targetDir = Directory.current.path;
-    final userProfile = Platform.environment['USERPROFILE'];
-    if (userProfile != null) {
-      final downloadsDir = Directory('$userProfile\\Downloads');
+    final homeDir = Platform.isWindows
+        ? Platform.environment['USERPROFILE']
+        : Platform.environment['HOME'];
+    if (homeDir != null && homeDir.isNotEmpty) {
+      final downloadsDir = Directory('$homeDir${sep}Downloads');
       if (downloadsDir.existsSync()) {
         targetDir = downloadsDir.path;
       } else {
-        final docsDir = Directory('$userProfile\\Documents');
+        final docsDir = Directory('$homeDir${sep}Documents');
         if (docsDir.existsSync()) {
           targetDir = docsDir.path;
         }
       }
     }
+    return '$targetDir$sep$fileName';
+  }
 
-    final filePath = '$targetDir\\$fileName';
+  Future<(pw.Font, pw.Font)> _loadPdfFonts() async {
+    final regularCandidates = Platform.isWindows
+        ? [
+            r'C:\Windows\Fonts\arial.ttf',
+            r'C:\Windows\Fonts\segoeui.ttf',
+            r'C:\Windows\Fonts\tahoma.ttf',
+          ]
+        : [
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf',
+            '/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
+          ];
+
+    final boldCandidates = Platform.isWindows
+        ? [
+            r'C:\Windows\Fonts\arialbd.ttf',
+            r'C:\Windows\Fonts\segoeuib.ttf',
+            r'C:\Windows\Fonts\tahomabd.ttf',
+          ]
+        : [
+            '/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf',
+            '/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf',
+            '/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf',
+          ];
+
+    pw.Font? regular;
+    pw.Font? bold;
+
+    for (final p in regularCandidates) {
+      final f = File(p);
+      if (await f.exists()) {
+        final bytes = await f.readAsBytes();
+        regular = pw.Font.ttf(bytes.buffer.asByteData());
+        break;
+      }
+    }
+    for (final p in boldCandidates) {
+      final f = File(p);
+      if (await f.exists()) {
+        final bytes = await f.readAsBytes();
+        bold = pw.Font.ttf(bytes.buffer.asByteData());
+        break;
+      }
+    }
+
+    return (
+      regular ?? pw.Font.helvetica(),
+      bold ?? regular ?? pw.Font.helveticaBold(),
+    );
+  }
+
+  List<int> _buildExcelBytes({
+    required String displayDate,
+    required List<RemoteSessionModel> sessionList,
+    required List<ActivityLogModel> logList,
+    required List<SupportRequestModel> ticketList,
+    required int totalDevices,
+    required int onlineDevices,
+  }) {
+    final excel = xl.Excel.createExcel();
+    final headerStyle = xl.CellStyle(
+      bold: true,
+      backgroundColorHex: xl.ExcelColor.fromHexString('#1E3A8A'),
+      fontColorHex: xl.ExcelColor.white,
+      horizontalAlign: xl.HorizontalAlign.Center,
+      verticalAlign: xl.VerticalAlign.Center,
+    );
+    final labelStyle = xl.CellStyle(bold: true);
+
+    void writeRow(xl.Sheet sheet, int rowIndex, List<xl.CellValue> values, {xl.CellStyle? style}) {
+      for (int col = 0; col < values.length; col++) {
+        final cell = sheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: col, rowIndex: rowIndex));
+        cell.value = values[col];
+        if (style != null) cell.cellStyle = style;
+      }
+    }
+
+    // Sheet 1: Tong_Quan
+    final defaultSheet = excel.getDefaultSheet() ?? 'Sheet1';
+    excel.rename(defaultSheet, 'Tong_Quan');
+    final overviewSheet = excel['Tong_Quan'];
+    overviewSheet.setColumnWidth(0, 34);
+    overviewSheet.setColumnWidth(1, 28);
+    writeRow(overviewSheet, 0, [xl.TextCellValue('BÁO CÁO TỔNG QUAN VYNEX ENTERPRISE'), xl.TextCellValue('')], style: headerStyle);
+    final summaryRows = [
+      ('Thời gian xuất báo cáo', displayDate),
+      ('Tổng số thiết bị quản lý', '$totalDevices'),
+      ('Thiết bị đang trực tuyến (Online)', '$onlineDevices'),
+      ('Tổng số yêu cầu hỗ trợ (Tickets)', '${ticketList.length}'),
+      ('Tổng số phiên điều khiển từ xa', '${sessionList.length}'),
+      ('Tổng số nhật ký hoạt động (Audit Logs)', '${logList.length}'),
+    ];
+    for (int i = 0; i < summaryRows.length; i++) {
+      writeRow(overviewSheet, i + 1, [xl.TextCellValue(summaryRows[i].$1), xl.TextCellValue(summaryRows[i].$2)]);
+      overviewSheet.cell(xl.CellIndex.indexByColumnRow(columnIndex: 0, rowIndex: i + 1)).cellStyle = labelStyle;
+    }
+
+    // Sheet 2: Phien_Ho_Tro
+    final sessionSheet = excel['Phien_Ho_Tro'];
+    final sessionHeaders = [
+      'Mã Phiên', 'Tên Thiết Bị', 'Vynex ID', 'Kỹ Thuật Viên IT', 'Người Dùng',
+      'Loại Kết Nối', 'Bắt Đầu', 'Thời Lượng', 'Đánh Giá', 'Trạng Thái', 'Ghi Chú',
+    ];
+    writeRow(sessionSheet, 0, sessionHeaders.map((h) => xl.TextCellValue(h)).toList(), style: headerStyle);
+    for (int c = 0; c < sessionHeaders.length; c++) {
+      sessionSheet.setColumnWidth(c, c == 1 || c == 6 || c == 10 ? 24 : 18);
+    }
+    for (int i = 0; i < sessionList.length; i++) {
+      final s = sessionList[i];
+      writeRow(sessionSheet, i + 1, [
+        xl.IntCellValue(s.sessionId),
+        xl.TextCellValue(s.deviceName),
+        xl.TextCellValue(s.vynexId),
+        xl.TextCellValue(s.itUserName),
+        xl.TextCellValue(s.targetUserName),
+        xl.TextCellValue(s.connectionType),
+        xl.TextCellValue(DateFormat('dd/MM/yyyy HH:mm:ss').format(s.startTime)),
+        xl.TextCellValue(s.durationFormatted),
+        xl.IntCellValue(s.qualityScore ?? 5),
+        xl.TextCellValue(s.status),
+        xl.TextCellValue(s.notes ?? ''),
+      ]);
+    }
+
+    // Sheet 3: Nhat_Ky_Hoat_Dong
+    final logSheet = excel['Nhat_Ky_Hoat_Dong'];
+    final logHeaders = ['Mã Log', 'Thời Gian', 'Người Thực Hiện', 'Hành Động', 'Mô Tả Chi Tiết', 'Địa Chỉ IP', 'Trạng Thái'];
+    writeRow(logSheet, 0, logHeaders.map((h) => xl.TextCellValue(h)).toList(), style: headerStyle);
+    for (int c = 0; c < logHeaders.length; c++) {
+      logSheet.setColumnWidth(c, c == 4 ? 48 : 20);
+    }
+    for (int i = 0; i < logList.length; i++) {
+      final l = logList[i];
+      writeRow(logSheet, i + 1, [
+        xl.IntCellValue(l.logId),
+        xl.TextCellValue(DateFormat('dd/MM/yyyy HH:mm:ss').format(l.createdAt)),
+        xl.TextCellValue(l.userName),
+        xl.TextCellValue(l.action),
+        xl.TextCellValue(l.description),
+        xl.TextCellValue(l.ipAddress ?? ''),
+        xl.TextCellValue(l.status),
+      ]);
+    }
+
+    // Sheet 4: Yeu_Cau_Ho_Tro
+    final ticketSheet = excel['Yeu_Cau_Ho_Tro'];
+    final ticketHeaders = ['Mã Ticket', 'Tiêu Đề', 'Nhân Viên', 'Thiết Bị', 'Vynex ID', 'Mức Độ', 'Trạng Thái', 'IT Tiếp Nhận', 'Thời Gian Tạo'];
+    writeRow(ticketSheet, 0, ticketHeaders.map((h) => xl.TextCellValue(h)).toList(), style: headerStyle);
+    for (int c = 0; c < ticketHeaders.length; c++) {
+      ticketSheet.setColumnWidth(c, c == 1 ? 34 : 18);
+    }
+    for (int i = 0; i < ticketList.length; i++) {
+      final t = ticketList[i];
+      writeRow(ticketSheet, i + 1, [
+        xl.IntCellValue(t.requestId),
+        xl.TextCellValue(t.title),
+        xl.TextCellValue(t.employeeName),
+        xl.TextCellValue(t.deviceName),
+        xl.TextCellValue(t.vynexId),
+        xl.TextCellValue(t.priority),
+        xl.TextCellValue(t.status),
+        xl.TextCellValue(t.assignedItName ?? 'Chưa phân công'),
+        xl.TextCellValue(DateFormat('dd/MM/yyyy HH:mm:ss').format(t.createdAt)),
+      ]);
+    }
+
+    return excel.encode() ?? [];
+  }
+
+  Future<List<int>> _buildPdfBytes({
+    required String displayDate,
+    required List<RemoteSessionModel> sessionList,
+    required List<ActivityLogModel> logList,
+    required List<SupportRequestModel> ticketList,
+    required int totalDevices,
+    required int onlineDevices,
+  }) async {
+    final (regularFont, boldFont) = await _loadPdfFonts();
+    final pdf = pw.Document(
+      theme: pw.ThemeData.withFont(base: regularFont, bold: boldFont),
+    );
+
+    final primary = PdfColor.fromHex('#1E3A8A');
+    final lightBg = PdfColor.fromHex('#F1F5F9');
+    final borderColor = PdfColor.fromHex('#CBD5E1');
+
+    pdf.addPage(
+      pw.MultiPage(
+        pageFormat: PdfPageFormat.a4.landscape,
+        margin: const pw.EdgeInsets.all(24),
+        header: (ctx) => pw.Column(
+          crossAxisAlignment: pw.CrossAxisAlignment.start,
+          children: [
+            pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+              children: [
+                pw.Text(
+                  'VYNEX ENTERPRISE - BÁO CÁO HỆ THỐNG & NHẬT KÝ',
+                  style: pw.TextStyle(fontSize: 15, fontWeight: pw.FontWeight.bold, color: primary),
+                ),
+                pw.Text(
+                  'Ngày xuất: $displayDate',
+                  style: const pw.TextStyle(fontSize: 9, color: PdfColors.grey700),
+                ),
+              ],
+            ),
+            pw.SizedBox(height: 4),
+            pw.Divider(color: primary, thickness: 1.2),
+            pw.SizedBox(height: 6),
+          ],
+        ),
+        footer: (ctx) => pw.Row(
+          mainAxisAlignment: pw.MainAxisAlignment.spaceBetween,
+          children: [
+            pw.Text('Vynex Enterprise Remote Desktop Management System', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+            pw.Text('Trang ${ctx.pageNumber} / ${ctx.pagesCount}', style: const pw.TextStyle(fontSize: 8, color: PdfColors.grey600)),
+          ],
+        ),
+        build: (ctx) => [
+          pw.Container(
+            padding: const pw.EdgeInsets.all(10),
+            decoration: pw.BoxDecoration(
+              color: lightBg,
+              borderRadius: pw.BorderRadius.circular(6),
+              border: pw.Border.all(color: borderColor),
+            ),
+            child: pw.Row(
+              mainAxisAlignment: pw.MainAxisAlignment.spaceAround,
+              children: [
+                pw.Text('Tổng thiết bị: $totalDevices (Online: $onlineDevices)', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                pw.Text('Tổng Ticket: ${ticketList.length}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                pw.Text('Phiên hỗ trợ: ${sessionList.length}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+                pw.Text('Nhật ký hoạt động: ${logList.length}', style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+              ],
+            ),
+          ),
+          pw.SizedBox(height: 14),
+          pw.Text('1. LỊCH SỬ PHIÊN HỖ TRỢ TỪ XA (${sessionList.length} phiên)', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: primary)),
+          pw.SizedBox(height: 6),
+          if (sessionList.isEmpty)
+            pw.Text('Chưa có dữ liệu phiên hỗ trợ.', style: const pw.TextStyle(fontSize: 10))
+          else
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+              headerDecoration: pw.BoxDecoration(color: primary),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              oddRowDecoration: pw.BoxDecoration(color: lightBg),
+              border: pw.TableBorder.all(color: borderColor, width: 0.5),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              headers: ['Mã', 'Thiết Bị', 'Vynex ID', 'IT Hỗ Trợ', 'Người Dùng', 'Kết Nối', 'Bắt Đầu', 'Thời Lượng', 'Trạng Thái'],
+              data: sessionList
+                  .map((s) => [
+                        '#${s.sessionId}',
+                        s.deviceName,
+                        s.vynexId,
+                        s.itUserName,
+                        s.targetUserName,
+                        s.connectionType,
+                        DateFormat('dd/MM HH:mm').format(s.startTime),
+                        s.durationFormatted,
+                        s.status,
+                      ])
+                  .toList(),
+            ),
+          pw.SizedBox(height: 16),
+          pw.Text('2. NHẬT KÝ HOẠT ĐỘNG & BẢO MẬT (${logList.length} bản ghi)', style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold, color: primary)),
+          pw.SizedBox(height: 6),
+          if (logList.isEmpty)
+            pw.Text('Chưa có dữ liệu nhật ký hoạt động.', style: const pw.TextStyle(fontSize: 10))
+          else
+            pw.TableHelper.fromTextArray(
+              headerStyle: pw.TextStyle(fontSize: 9, fontWeight: pw.FontWeight.bold, color: PdfColors.white),
+              headerDecoration: pw.BoxDecoration(color: primary),
+              cellStyle: const pw.TextStyle(fontSize: 8.5),
+              oddRowDecoration: pw.BoxDecoration(color: lightBg),
+              border: pw.TableBorder.all(color: borderColor, width: 0.5),
+              cellPadding: const pw.EdgeInsets.symmetric(horizontal: 5, vertical: 4),
+              columnWidths: {
+                0: const pw.FlexColumnWidth(0.7),
+                1: const pw.FlexColumnWidth(1.5),
+                2: const pw.FlexColumnWidth(1.4),
+                3: const pw.FlexColumnWidth(1.5),
+                4: const pw.FlexColumnWidth(3.6),
+                5: const pw.FlexColumnWidth(1.3),
+              },
+              headers: ['Mã', 'Thời Gian', 'Người Dùng', 'Hành Động', 'Mô Tả Chi Tiết', 'IP / Trạng Thái'],
+              data: logList
+                  .map((l) => [
+                        '#${l.logId}',
+                        DateFormat('dd/MM HH:mm').format(l.createdAt),
+                        l.userName,
+                        l.action,
+                        l.description,
+                        '${l.ipAddress} (${l.status})',
+                      ])
+                  .toList(),
+            ),
+        ],
+      ),
+    );
+
+    return pdf.save();
+  }
+
+  Future<void> _exportReport(String type) async {
+    final isPdf = type == 'PDF';
+    final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
+    final displayDate = DateFormat('dd/MM/yyyy HH:mm:ss').format(DateTime.now());
+    final fileName = isPdf ? 'Vynex_BaoCao_HoTro_$dateStr.pdf' : 'Vynex_BaoCao_ThongKe_$dateStr.xlsx';
+    final filePath = _resolveExportPath(fileName);
+
     final mock = MockDataService();
     final sessionList = _sessions.isNotEmpty ? _sessions : mock.sessions;
+    final logList = _activityLogs.isNotEmpty ? _activityLogs : mock.activityLogs;
+    final ticketList = _supportRequests.isNotEmpty ? _supportRequests : mock.supportRequests;
+    final totalDevices = mock.devices.length;
+    final onlineDevices = mock.devices.where((d) => d.isOnline).length;
 
     try {
       final file = File(filePath);
-
       if (isPdf) {
-        // Tạo file PDF hợp lệ chuẩn cấu trúc PDF-1.4
-        final buffer = StringBuffer();
-        buffer.writeln('%PDF-1.4');
-        buffer.writeln('1 0 obj << /Type /Catalog /Pages 2 0 R >> endobj');
-        buffer.writeln('2 0 obj << /Type /Pages /Kids [3 0 R] /Count 1 >> endobj');
-        buffer.writeln('3 0 obj << /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 4 0 R >> >> /Contents 5 0 R >> endobj');
-        buffer.writeln('4 0 obj << /Type /Font /Subtype /Type1 /BaseFont /Helvetica >> endobj');
-
-        final streamContent = StringBuffer();
-        streamContent.writeln('BT');
-        streamContent.writeln('/F1 18 Tf');
-        streamContent.writeln('50 740 Td');
-        streamContent.writeln('(VYNEX MANAGEMENT SYSTEM - AUDIT REPORT) Tj');
-        streamContent.writeln('/F1 12 Tf');
-        streamContent.writeln('0 -30 Td');
-        streamContent.writeln('(Generated: $displayDate) Tj');
-        streamContent.writeln('0 -20 Td');
-        streamContent.writeln('(Total Devices: ${mock.devices.length} | Active Sessions: ${sessionList.length}) Tj');
-        streamContent.writeln('0 -30 Td');
-        streamContent.writeln('(--- RECENT REMOTE SESSIONS LOG ---) Tj');
-
-        for (var s in sessionList.take(10)) {
-          streamContent.writeln('0 -18 Td');
-          streamContent.writeln('(Session #${s.sessionId} | ${s.deviceName} | IT: ${s.itUserName} | Duration: ${s.durationFormatted}) Tj');
-        }
-
-        streamContent.writeln('ET');
-        final streamBytes = streamContent.toString();
-
-        buffer.writeln('5 0 obj << /Length ${streamBytes.length} >>');
-        buffer.writeln('stream');
-        buffer.write(streamBytes);
-        buffer.writeln('endstream');
-        buffer.writeln('endobj');
-        buffer.writeln('xref');
-        buffer.writeln('0 6');
-        buffer.writeln('0000000000 65535 f ');
-        buffer.writeln('trailer << /Size 6 /Root 1 0 R >>');
-        buffer.writeln('startxref');
-        buffer.writeln('10');
-        buffer.writeln('%%EOF');
-
-        await file.writeAsString(buffer.toString());
+        final bytes = await _buildPdfBytes(
+          displayDate: displayDate,
+          sessionList: sessionList,
+          logList: logList,
+          ticketList: ticketList,
+          totalDevices: totalDevices,
+          onlineDevices: onlineDevices,
+        );
+        await file.writeAsBytes(bytes, flush: true);
       } else {
-        // Tạo file CSV với BOM UTF-8 để Microsoft Excel mở trực tiếp không lỗi tiếng Việt
-        final csv = StringBuffer();
-        csv.write('\uFEFF'); // UTF-8 BOM
-        csv.writeln('Mã Phiên,Tên Thiết Bị,Vynex ID,Kỹ Thuật Viên IT,Người Dùng,Loại Kết Nối,Bắt Đầu,Thời Lượng,Đánh Giá,Trạng Thái,Ghi Chú');
-        for (var s in sessionList) {
-          final start = DateFormat('dd/MM/yyyy HH:mm:ss').format(s.startTime);
-          csv.writeln('${s.sessionId},"${s.deviceName}","${s.vynexId}","${s.itUserName}","${s.targetUserName}","${s.connectionType}","$start","${s.durationFormatted}",${s.qualityScore ?? 5},"${s.status}","${s.notes ?? ''}"');
-        }
-        await file.writeAsString(csv.toString(), encoding: utf8);
+        final bytes = _buildExcelBytes(
+          displayDate: displayDate,
+          sessionList: sessionList,
+          logList: logList,
+          ticketList: ticketList,
+          totalDevices: totalDevices,
+          onlineDevices: onlineDevices,
+        );
+        await file.writeAsBytes(bytes, flush: true);
       }
 
       if (!mounted) return;
 
-      // Hiển thị Dialog thông báo đường dẫn file đã xuất kèm các nút thao tác nhanh
       showDialog(
         context: context,
         builder: (ctx) {
@@ -185,7 +464,9 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'File báo cáo đã được lưu trực tiếp vào ổ cứng:',
+                  isPdf
+                      ? 'File PDF chuẩn nhiều trang (hỗ trợ đầy đủ tiếng Việt) đã được lưu tại:'
+                      : 'File Excel (.xlsx) gồm 4 sheet (Tổng quan, Phiên hỗ trợ, Nhật ký, Ticket) đã được lưu tại:',
                   style: TextStyle(
                     color: isDarkDialog ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
                     fontSize: 13,
@@ -211,7 +492,7 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                   ),
                 ),
                 const SizedBox(height: 12),
-                const Text('Bạn có thể mở xem ngay hoặc mở thư mục lưu trữ trên Windows Explorer.',
+                const Text('Bạn có thể mở xem ngay hoặc mở thư mục chứa file.',
                     style: TextStyle(color: Color(0xFF64748B), fontSize: 12)),
               ],
             ),
@@ -222,14 +503,22 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
               ),
               OutlinedButton.icon(
                 onPressed: () {
-                  Process.run('explorer.exe', ['/select,', filePath]);
+                  if (Platform.isWindows) {
+                    Process.run('explorer.exe', ['/select,', filePath]);
+                  } else {
+                    Process.run('xdg-open', [File(filePath).parent.path]);
+                  }
                 },
                 icon: const Icon(Icons.folder_open_rounded, size: 16),
                 label: const Text('Mở Thư Mục Chứa File'),
               ),
               ElevatedButton.icon(
                 onPressed: () {
-                  Process.run('cmd.exe', ['/c', 'start', '', filePath]);
+                  if (Platform.isWindows) {
+                    Process.run('cmd.exe', ['/c', 'start', '', filePath]);
+                  } else {
+                    Process.run('xdg-open', [filePath]);
+                  }
                   Navigator.pop(ctx);
                 },
                 icon: const Icon(Icons.launch_rounded, size: 16),

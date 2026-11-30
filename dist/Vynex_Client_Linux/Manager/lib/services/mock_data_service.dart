@@ -62,24 +62,7 @@ class MockDataService {
       ),
     ];
 
-    devices = [
-      DeviceModel(
-        deviceId: 2,
-        vynexId: '184 838 3706',
-        name: 'PC-IT-ADMIN (Host Windows)',
-        userId: 1,
-        userName: 'Nguyễn Văn An (Admin)',
-        departmentId: 1,
-        departmentName: 'Phòng Kỹ thuật & CNTT',
-        deviceType: 'laptop',
-        ipAddress: '10.13.13.2',
-        macAddress: '74:40:BB:EA:B4:FB',
-        osName: 'Windows 11 Pro 64-bit',
-        status: 'online',
-        lastHeartbeat: DateTime.now(),
-        lastOnline: DateTime.now(),
-      ),
-    ];
+    devices = [];
 
     // Danh sách rỗng cho demo thực tế sạch sẽ
     supportRequests = [];

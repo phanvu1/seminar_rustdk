@@ -134,50 +134,14 @@ class ApiService extends ChangeNotifier {
       }
     }
 
-    // Nếu không kết nối được máy chủ VPN hoặc Public API, kiểm tra bộ nhớ mock
-    // TUYỆT ĐỐI KHÔNG FALLBACK VỀ TÀI KHOẢN ADMIN NẾU KHÔNG PHẢI ADMIN!
+    // Không cho phép đăng nhập offline khi không kết nối được máy chủ (chống bypass VPN / Admin Peer Binding)
     _isBackendConnected = false;
     notifyListeners();
-
-    final localMatches = MockDataService().users.where((u) => u.username.toLowerCase() == cleanU).toList();
-    if (localMatches.isNotEmpty) {
-      final u = localMatches.first;
-      if (u.status != 'active') {
-        return {
-          'success': false,
-          'isLocked': true,
-          'message': 'Tài khoản \'${u.username}\' đang ở trạng thái bị khóa.',
-        };
-      }
-      if (cleanP == '123' || cleanP == '123456') {
-        _jwtToken = 'jwt-mock-token-${u.userId}';
-        return {
-          'success': true,
-          'isFallback': true,
-          'token': _jwtToken,
-          'user': {
-            'user_id': u.userId,
-            'username': u.username,
-            'full_name': u.fullName,
-            'role_id': u.role.roleId,
-            'role_name': u.role == UserRole.admin ? 'admin' : (u.role == UserRole.it ? 'it' : 'user'),
-            'department_id': u.departmentId,
-            'status': u.status,
-          },
-        };
-      } else {
-        return {
-          'success': false,
-          'isLocked': false,
-          'message': 'Sai mật khẩu (Mặc định: 123).',
-        };
-      }
-    }
 
     return {
       'success': false,
       'isLocked': false,
-      'message': 'Không tìm thấy tài khoản \'$cleanU\' trên hệ thống.\nVui lòng kiểm tra lại tên đăng nhập hoặc liên hệ Quản trị viên.',
+      'message': 'Không thể kết nối đến máy chủ. Vui lòng bật VPN và thử lại.',
     };
   }
 
@@ -913,5 +877,61 @@ class ApiService extends ChangeNotifier {
       }
     }
     notifyListeners();
+  }
+
+  // --- SYSTEM PERFORMANCE & MONITORING ---
+  Future<Map<String, dynamic>?> getSystemPerformance() async {
+    try {
+      final sw = Stopwatch()..start();
+      final uri = Uri.parse('$_baseUrl/api/system/performance');
+      final res = await http.get(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+      sw.stop();
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        data['api_rtt_ms'] = sw.elapsedMilliseconds;
+        return data;
+      }
+    } catch (_) {}
+    return null;
+  }
+
+  Future<Map<String, dynamic>> runQuickBenchmark({int totalRequests = 40, int concurrency = 10}) async {
+    final latencies = <int>[];
+    int errors = 0;
+    final wall = Stopwatch()..start();
+    final batches = (totalRequests / concurrency).ceil();
+    for (int b = 0; b < batches; b++) {
+      final count = ((b + 1) * concurrency > totalRequests) ? (totalRequests - b * concurrency) : concurrency;
+      await Future.wait(List.generate(count, (_) async {
+        final sw = Stopwatch()..start();
+        try {
+          final uri = Uri.parse('$_baseUrl/api/system/performance');
+          final res = await http.get(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+          sw.stop();
+          latencies.add(sw.elapsedMilliseconds);
+          if (res.statusCode >= 500) errors++;
+        } catch (_) {
+          sw.stop();
+          latencies.add(sw.elapsedMilliseconds);
+          errors++;
+        }
+      }));
+    }
+    wall.stop();
+    latencies.sort();
+    final avg = latencies.isEmpty ? 0.0 : latencies.reduce((a, b) => a + b) / latencies.length;
+    final p50 = latencies.isEmpty ? 0 : latencies[(latencies.length * 0.50).floor().clamp(0, latencies.length - 1)];
+    final p95 = latencies.isEmpty ? 0 : latencies[(latencies.length * 0.95).floor().clamp(0, latencies.length - 1)];
+    final wallSec = wall.elapsedMilliseconds / 1000.0;
+    return {
+      'requests': totalRequests,
+      'concurrency': concurrency,
+      'errors': errors,
+      'avg_ms': avg.toStringAsFixed(1),
+      'p50_ms': p50,
+      'p95_ms': p95,
+      'max_ms': latencies.isEmpty ? 0 : latencies.last,
+      'rps': wallSec > 0 ? (totalRequests / wallSec).toStringAsFixed(1) : '0',
+    };
   }
 }
