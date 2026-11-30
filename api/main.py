@@ -296,11 +296,9 @@ def root(db: Session = Depends(get_db)):
 # --- NHÓM 1: AUTHENTICATION & PROFILE (AUTH-01 -> AUTH-10) ---
 
 # Danh sách IP VPN được phép đăng nhập tài khoản Admin (Admin Peer Binding):
-# - 10.13.0.3: Máy Admin chính (peer1.conf mới)
-# - 10.13.0.22: Máy Admin dự phòng demo (peer20.conf mới)
-# - 10.13.13.2, 10.13.13.21: IP cũ tương thích ngược
-# - 127.0.0.1: Localhost trên VPS
-ALLOWED_ADMIN_IPS = {"10.13.0.3", "10.13.0.22", "10.13.13.2", "10.13.13.21", "127.0.0.1"}
+# - 10.13.0.3: Máy Admin chính (peer1.conf)
+# - 10.13.0.22: Máy Admin dự phòng demo (peer20.conf)
+ALLOWED_ADMIN_IPS = {"10.13.0.3", "10.13.0.22"}
 
 @app.post("/api/auth/login")
 def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
