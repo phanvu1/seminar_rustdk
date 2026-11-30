@@ -104,6 +104,7 @@ class ApiService extends ChangeNotifier {
           await getUsers();
           await getDepartments();
           await getDevices();
+          await getPermissions();
 
           notifyListeners();
           return {
@@ -880,6 +881,19 @@ class ApiService extends ChangeNotifier {
   }
 
   // --- SYSTEM PERFORMANCE & MONITORING ---
+  Future<bool> checkPermission({required int userId, int deviceId = 0, String rustdeskId = ''}) async {
+    try {
+      final cleanRid = rustdeskId.replaceAll(' ', '');
+      final uri = Uri.parse('$_baseUrl/api/permissions/check?user_id=$userId&device_id=$deviceId&rustdesk_id=$cleanRid');
+      final res = await http.get(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+      if (res.statusCode == 200) {
+        final data = jsonDecode(utf8.decode(res.bodyBytes));
+        return data['allowed'] == true;
+      }
+    } catch (_) {}
+    return false;
+  }
+
   Future<Map<String, dynamic>?> getSystemPerformance() async {
     try {
       final sw = Stopwatch()..start();

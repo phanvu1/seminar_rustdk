@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/network/api_service.dart';
 import '../../services/auth_service.dart';
 import '../../services/permission_service.dart';
 import '../../services/mock_data_service.dart';
@@ -80,10 +81,17 @@ class _OverviewPageState extends State<OverviewPage> {
       return;
     }
 
-    // Kiểm tra quyền trên bảng Permissions (Admin luôn có quyền kết nối)
+    // Kiểm tra quyền trên bảng Permissions (đồng bộ trực tiếp từ VPS để tránh cache cũ)
     final isAdmin = auth.currentUser.role == UserRole.admin;
     final targetDevId = device?.deviceId ?? 0;
-    final hasPerm = isAdmin || (targetDevId > 0 && permService.hasPermission(auth.currentUser.userId, targetDevId));
+    await ApiService().getPermissions();
+    final hasPerm = isAdmin ||
+        (targetDevId > 0 && permService.hasPermission(auth.currentUser.userId, targetDevId)) ||
+        await ApiService().checkPermission(
+          userId: auth.currentUser.userId,
+          deviceId: targetDevId,
+          rustdeskId: targetId,
+        );
     if (!hasPerm) {
       final actionType = isFileTransfer ? 'truyền tệp' : 'điều khiển màn hình';
       showDialog(

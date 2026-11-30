@@ -1068,7 +1068,19 @@ class _DevicesPageState extends State<DevicesPage> {
                                       );
                                       return;
                                     }
-                                    if (!hasPerm) {
+                                    if (!hasPerm && !isAdmin) {
+                                      await ApiService().getPermissions();
+                                    }
+                                    final hasPermLive = hasPerm ||
+                                        isAdmin ||
+                                        permService.hasPermission(auth.currentUser.userId, dev.deviceId) ||
+                                        await ApiService().checkPermission(
+                                          userId: auth.currentUser.userId,
+                                          deviceId: dev.deviceId,
+                                          rustdeskId: dev.vynexId,
+                                        );
+                                    if (!mounted) return;
+                                    if (!hasPermLive) {
                                     showDialog(
                                       context: context,
                                       builder: (c) {
