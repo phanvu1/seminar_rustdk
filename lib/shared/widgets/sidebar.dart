@@ -92,6 +92,12 @@ class Sidebar extends StatelessWidget {
         allowedRoles: [UserRole.admin],
       ),
       SidebarItem(
+        id: 'performance',
+        title: 'Hiệu năng & Giám sát',
+        icon: Icons.speed_rounded,
+        allowedRoles: [UserRole.admin],
+      ),
+      SidebarItem(
         id: 'settings',
         title: 'Cấu hình Hệ thống',
         icon: Icons.settings_rounded,

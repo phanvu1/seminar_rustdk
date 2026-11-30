@@ -16,6 +16,7 @@ import 'features/support_tickets/employee_support_page.dart';
 import 'features/permissions/permissions_page.dart';
 import 'features/users_depts/users_depts_page.dart';
 import 'features/reports_logs/reports_logs_page.dart';
+import 'features/performance/performance_page.dart';
 import 'features/settings/settings_page.dart';
 
 void main() {
@@ -151,6 +152,9 @@ class _DashboardShellState extends State<DashboardShell> {
           break;
         case 'reports':
           activePage = const ReportsLogsPage();
+          break;
+        case 'performance':
+          activePage = const PerformancePage();
           break;
         case 'settings':
           activePage = const SettingsPage();

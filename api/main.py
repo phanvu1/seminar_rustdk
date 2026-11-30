@@ -33,6 +33,7 @@ app.add_middleware(
 JWT_SECRET = "vynex_enterprise_secret_key_2026_rbac_jwt_prod"
 JWT_ALGORITHM = "HS256"
 JWT_EXPIRE_HOURS = 24
+SERVER_START_TIME = time.time()
 
 # =====================================================================
 # 1. HÀM TIỆN ÍCH JWT & BẢO MẬT (CHUẨN RFC 7519)
@@ -1501,4 +1502,70 @@ def create_activity_log(req: ActivityLogCreate, db: Session = Depends(get_db)):
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.get("/api/system/performance")
+def get_system_performance(current_user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    """Giám sát hiệu năng thời gian thực của Control Plane (API, MySQL, tài nguyên hệ thống)."""
+    t0 = time.perf_counter()
+    db.execute(text("SELECT 1")).scalar()
+    db_latency_ms = round((time.perf_counter() - t0) * 1000.0, 2)
+
+    def _safe_count(sql: str) -> int:
+        try:
+            return db.execute(text(sql)).scalar() or 0
+        except Exception:
+            return 0
+
+    users_total = _safe_count("SELECT COUNT(*) FROM Users WHERE deleted_at IS NULL")
+    devices_total = _safe_count("SELECT COUNT(*) FROM Devices WHERE deleted_at IS NULL")
+    devices_online = _safe_count("SELECT COUNT(*) FROM Devices WHERE deleted_at IS NULL AND status = 'online'")
+    active_sessions = _safe_count("SELECT COUNT(*) FROM RemoteSessions WHERE end_time IS NULL OR status = 'active'")
+    active_permissions = _safe_count("SELECT COUNT(*) FROM Permissions WHERE status = 1 AND revoked_at IS NULL AND (expires_at IS NULL OR expires_at > NOW())")
+    pending_tickets = _safe_count("SELECT COUNT(*) FROM SupportRequests WHERE status = 'pending'")
+
+    load_1m = 0.0
+    try:
+        load_1m = round(os.getloadavg()[0], 2)
+    except Exception:
+        load_1m = 0.0
+
+    mem_total_mb = 0.0
+    mem_used_mb = 0.0
+    mem_percent = 0.0
+    try:
+        meminfo = {}
+        with open("/proc/meminfo", "r", encoding="utf-8") as f:
+            for line in f:
+                parts = line.split(":")
+                if len(parts) == 2:
+                    val_kb = float(parts[1].strip().split()[0])
+                    meminfo[parts[0].strip()] = val_kb
+        if "MemTotal" in meminfo and "MemAvailable" in meminfo:
+            mem_total_mb = round(meminfo["MemTotal"] / 1024.0, 1)
+            mem_used_mb = round((meminfo["MemTotal"] - meminfo["MemAvailable"]) / 1024.0, 1)
+            mem_percent = round((mem_used_mb / mem_total_mb) * 100.0, 1) if mem_total_mb > 0 else 0.0
+    except Exception:
+        pass
+
+    return {
+        "db_latency_ms": db_latency_ms,
+        "uptime_seconds": int(time.time() - SERVER_START_TIME),
+        "cpu_load_1m": load_1m,
+        "cpu_cores": os.cpu_count() or 1,
+        "memory_used_mb": mem_used_mb,
+        "memory_total_mb": mem_total_mb,
+        "memory_percent": mem_percent,
+        "counts": {
+            "users_total": users_total,
+            "devices_total": devices_total,
+            "devices_online": devices_online,
+            "devices_offline": max(0, devices_total - devices_online),
+            "active_sessions": active_sessions,
+            "active_permissions": active_permissions,
+            "pending_tickets": pending_tickets,
+        },
+        "timestamp": datetime.datetime.now().isoformat(),
+    }
+
 
