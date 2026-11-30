@@ -1202,13 +1202,48 @@ def reject_permission_request(req: PermissionRejectRequest, current_user: dict =
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
 
+def _auto_track_session(db: Session, it_uid: int, target_device_id: int):
+    """Tự động ghi nhận phiên đang kết nối vào RemoteSessions khi Vynex Client kiểm tra quyền thành công."""
+    if not it_uid or not target_device_id:
+        return
+    try:
+        existing = db.execute(text("""
+            SELECT session_id FROM RemoteSessions
+            WHERE it_user_id = :it_uid AND target_device_id = :did
+              AND (end_time IS NULL OR status IN ('active', 'started'))
+            LIMIT 1
+        """), {"it_uid": it_uid, "did": target_device_id}).fetchone()
+        if existing:
+            return
+        dev_row = db.execute(text("SELECT user_id FROM Devices WHERE device_id = :did"), {"did": target_device_id}).fetchone()
+        target_uid = dev_row[0] if dev_row else 1
+        src_row = db.execute(text("SELECT device_id FROM Devices WHERE user_id = :uid AND deleted_at IS NULL LIMIT 1"), {"uid": it_uid}).fetchone()
+        src_did = src_row[0] if src_row else target_device_id
+        db.execute(text("""
+            INSERT INTO RemoteSessions (it_user_id, target_user_id, source_device_id, target_device_id, connection_type, start_time, status, notes)
+            VALUES (:it_uid, :t_uid, :s_did, :t_did, 'direct', CURRENT_TIMESTAMP, 'active', 'Auto-tracked via Vynex Permission Guard')
+        """), {"it_uid": it_uid, "t_uid": target_uid, "s_did": src_did, "t_did": target_device_id})
+        db.commit()
+    except Exception:
+        db.rollback()
+
+
 @app.get("/api/permissions/check")
 @app.get("/api/permissions/verify")
 @app.get("/api/permissions/verify-access")
 def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0, token: str = "", db: Session = Depends(get_db)):
     """Kiểm tra quyền điều khiển chặt chẽ theo RBAC"""
-    # 0. Xác định device_id nếu truyền rustdesk_id
+    # 0. Xác định device_id và it_user_id nếu truyền qua token (vynex_token_{did}_{it_uid}_{ts})
     target_device_id = device_id
+    eff_user_id = user_id
+    if token.startswith("vynex_token_"):
+        parts = token.split("_")
+        if len(parts) >= 4:
+            if not target_device_id and parts[2].isdigit():
+                target_device_id = int(parts[2])
+            if not eff_user_id and parts[3].isdigit():
+                eff_user_id = int(parts[3])
+
     if not target_device_id and rustdesk_id:
         clean_vynex_id = rustdesk_id.replace(" ", "").strip()
         dev_row = db.execute(text("SELECT device_id FROM Devices WHERE REPLACE(rustdesk_id, ' ', '') = :rid"), {"rid": clean_vynex_id}).fetchone()
@@ -1219,7 +1254,7 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
     # Tuyệt đối cấm mọi máy khác điều khiển máy của Admin (user_id = 1)
     if target_device_id:
         dev_owner = db.execute(text("SELECT user_id FROM Devices WHERE device_id = :did"), {"did": target_device_id}).fetchone()
-        if dev_owner and dev_owner[0] == 1 and user_id != 1:
+        if dev_owner and dev_owner[0] == 1 and eff_user_id != 1:
             return {
                 "allowed": False,
                 "permission_type": None,
@@ -1228,7 +1263,8 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
             }
 
     # 2. Nếu là Admin (user_id = 1) -> Cho phép toàn quyền
-    if user_id == 1:
+    if eff_user_id == 1:
+        _auto_track_session(db, 1, target_device_id)
         return {
             "allowed": True,
             "permission_type": "full",
@@ -1236,7 +1272,7 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
         }
 
     # 3. Tra cứu bảng Permissions xem IT user_id này có quyền hợp lệ trên thiết bị không
-    if user_id and target_device_id:
+    if eff_user_id and target_device_id:
         query = text("""
             SELECT permission_id, permission_type, expires_at, status, revoked_at
             FROM Permissions
@@ -1244,8 +1280,9 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
               AND (expires_at IS NULL OR expires_at > CURRENT_TIMESTAMP)
             ORDER BY permission_id DESC LIMIT 1
         """)
-        perm_row = db.execute(query, {"uid": user_id, "did": target_device_id}).fetchone()
+        perm_row = db.execute(query, {"uid": eff_user_id, "did": target_device_id}).fetchone()
         if perm_row:
+            _auto_track_session(db, eff_user_id, target_device_id)
             return {
                 "allowed": True,
                 "permission_type": perm_row[1] or "control",
@@ -1258,7 +1295,7 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
         "allowed": False,
         "permission_type": None,
         "expires_at": None,
-        "reason": f"IT (User #{user_id}) chưa được Admin cấp quyền điều khiển thiết bị #{target_device_id or rustdesk_id}."
+        "reason": f"IT (User #{eff_user_id}) chưa được Admin cấp quyền điều khiển thiết bị #{target_device_id or rustdesk_id}."
     }
 
 # --- NHÓM 7: GHI NHẬT KÝ PHIÊN (REMOTE SESSIONS) ---

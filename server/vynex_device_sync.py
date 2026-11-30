@@ -84,6 +84,13 @@ def update_mysql(status_map, wg_mbps, host_mbps):
         sql_parts.append("UPDATE RemoteDesktopDB_v3.Devices SET status = 'offline' WHERE status != 'offline';")
 
     sql_parts.append(
+        "UPDATE RemoteDesktopDB_v3.RemoteSessions rs "
+        "JOIN RemoteDesktopDB_v3.Devices d ON rs.target_device_id = d.device_id "
+        "SET rs.end_time = NOW(), rs.status = 'ended', "
+        "rs.duration_seconds = TIMESTAMPDIFF(SECOND, rs.start_time, NOW()) "
+        "WHERE rs.notes LIKE 'Auto-tracked%' AND rs.end_time IS NULL AND d.status = 'offline';"
+    )
+    sql_parts.append(
         f"REPLACE INTO RemoteDesktopDB_v3.SystemMetrics (id, wg_mbps, host_mbps, active_wg_peers, updated_at) "
         f"VALUES (1, {wg_mbps:.2f}, {host_mbps:.2f}, {active_wg_peers}, NOW());"
     )
