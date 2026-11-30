@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 import 'package:flutter/foundation.dart';
 
@@ -140,19 +141,26 @@ class VynexLauncherService {
         (itUserId ?? 0).toString(),
       ]);
 
-      // Khởi chạy tiến trình Vynex Client và theo dõi khi cửa sổ đóng để tự kết thúc phiên
-      final startedAt = DateTime.now();
-      final proc = await Process.start(
+      // Khởi chạy tiến trình Vynex Client ở chế độ Detached để mở tức thì (không nghẽn pipe stdout/stderr)
+      await Process.start(
         clientExe,
         args,
         workingDirectory: workingDir, // BẮT BUỘC: Đảm bảo Windows nạp đúng DLL
-        mode: ProcessStartMode.normal,
+        mode: ProcessStartMode.detached,
       );
-      if (onSessionClosed != null) {
-        proc.exitCode.then((_) {
-          if (DateTime.now().difference(startedAt).inSeconds >= 3) {
-            onSessionClosed();
-          }
+      if (onSessionClosed != null && Platform.isWindows) {
+        Future.delayed(const Duration(seconds: 5), () {
+          Timer.periodic(const Duration(seconds: 3), (timer) async {
+            try {
+              final res = await Process.run('tasklist', ['/FI', 'IMAGENAME eq vynex.exe', '/NH']);
+              if (!res.stdout.toString().toLowerCase().contains('vynex.exe')) {
+                timer.cancel();
+                onSessionClosed();
+              }
+            } catch (_) {
+              timer.cancel();
+            }
+          });
         });
       }
 
