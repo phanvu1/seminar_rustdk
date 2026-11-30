@@ -1159,6 +1159,11 @@ class _DevicesPageState extends State<DevicesPage> {
                                     vynexId: dev.vynexId,
                                     token: token,
                                     itUserId: auth.currentUser.userId,
+                                    onSessionClosed: () => ApiService().endAutoSession(
+                                      itUserId: auth.currentUser.userId,
+                                      deviceId: dev.deviceId,
+                                      rustdeskId: dev.vynexId,
+                                    ),
                                   );
 
                                   if (!mounted) return;

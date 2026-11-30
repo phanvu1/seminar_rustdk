@@ -181,6 +181,11 @@ class _OverviewPageState extends State<OverviewPage> {
       itUserId: auth.currentUser.userId,
       password: inputPassword.isNotEmpty ? inputPassword : null,
       isFileTransfer: isFileTransfer,
+      onSessionClosed: () => ApiService().endAutoSession(
+        itUserId: auth.currentUser.userId,
+        deviceId: targetDeviceId,
+        rustdeskId: targetVynexId,
+      ),
     );
 
     if (!mounted) return;

@@ -894,6 +894,14 @@ class ApiService extends ChangeNotifier {
     return false;
   }
 
+  Future<void> endAutoSession({int itUserId = 0, int deviceId = 0, String rustdeskId = ''}) async {
+    try {
+      final cleanRid = rustdeskId.replaceAll(' ', '');
+      final uri = Uri.parse('$_baseUrl/api/sessions/end-auto?it_user_id=$itUserId&device_id=$deviceId&rustdesk_id=$cleanRid');
+      await http.post(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+    } catch (_) {}
+  }
+
   Future<Map<String, dynamic>?> getSystemPerformance() async {
     try {
       final sw = Stopwatch()..start();

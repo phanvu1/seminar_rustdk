@@ -1383,6 +1383,41 @@ def end_session(id: int, req: SessionEnd, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
 
+
+@app.post("/api/sessions/end-auto")
+def end_auto_session(it_user_id: int = 0, device_id: int = 0, rustdesk_id: str = "", db: Session = Depends(get_db)):
+    """Đóng các phiên Auto-tracked khi cửa sổ điều khiển kết thúc."""
+    try:
+        target_did = device_id
+        if not target_did and rustdesk_id:
+            clean_rid = rustdesk_id.replace(" ", "").strip()
+            row = db.execute(text("SELECT device_id FROM Devices WHERE REPLACE(rustdesk_id, ' ', '') = :rid"), {"rid": clean_rid}).fetchone()
+            if row:
+                target_did = row[0]
+
+        if it_user_id and target_did:
+            db.execute(text("""
+                UPDATE RemoteSessions
+                SET end_time = CURRENT_TIMESTAMP,
+                    duration_seconds = TIMESTAMPDIFF(SECOND, start_time, CURRENT_TIMESTAMP),
+                    status = 'ended'
+                WHERE it_user_id = :it_uid AND target_device_id = :did
+                  AND notes LIKE 'Auto-tracked%' AND end_time IS NULL
+            """), {"it_uid": it_user_id, "did": target_did})
+        else:
+            db.execute(text("""
+                UPDATE RemoteSessions
+                SET end_time = CURRENT_TIMESTAMP,
+                    duration_seconds = TIMESTAMPDIFF(SECOND, start_time, CURRENT_TIMESTAMP),
+                    status = 'ended'
+                WHERE end_time IS NULL
+            """))
+        db.commit()
+        return {"message": "Đã đóng phiên tự động"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=str(e))
+
 # =====================================================================
 # 5. NHÓM 8: THÔNG BÁO HỆ THỐNG (NOTIFICATIONS - THEO TAB 2, TAB 3 & LỖI 2.2)
 # =====================================================================

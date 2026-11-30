@@ -101,6 +101,7 @@ class VynexLauncherService {
     int? itUserId,
     String? password,
     bool isFileTransfer = false,
+    VoidCallback? onSessionClosed,
   }) async {
     final clientExe = findClientExecutable();
 
@@ -139,13 +140,21 @@ class VynexLauncherService {
         (itUserId ?? 0).toString(),
       ]);
 
-      // Khởi chạy tiến trình Vynex Client ở chế độ Detached kèm workingDirectory để nạp đầy đủ DLL
-      await Process.start(
+      // Khởi chạy tiến trình Vynex Client và theo dõi khi cửa sổ đóng để tự kết thúc phiên
+      final startedAt = DateTime.now();
+      final proc = await Process.start(
         clientExe,
         args,
         workingDirectory: workingDir, // BẮT BUỘC: Đảm bảo Windows nạp đúng DLL
-        mode: ProcessStartMode.detached,
+        mode: ProcessStartMode.normal,
       );
+      if (onSessionClosed != null) {
+        proc.exitCode.then((_) {
+          if (DateTime.now().difference(startedAt).inSeconds >= 3) {
+            onSessionClosed();
+          }
+        });
+      }
 
       final modeText = isFileTransfer ? 'phiên Truyền Tệp' : 'phiên Điều Khiển Màn Hình';
       final targetText = 'Vynex ID $cleanId';
