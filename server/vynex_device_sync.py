@@ -27,21 +27,30 @@ def get_wireguard_status():
         return {}
 
 def update_mysql(status_map):
-    for ip, is_online in status_map.items():
-        st = "online" if is_online else "offline"
-        sql = f"UPDATE RemoteDesktopDB_v3.Devices SET status = '{st}', last_online = IF('{st}'='online', NOW(), last_online) WHERE ip_address = '{ip}' AND status != '{st}';"
-        try:
-            subprocess.run(
-                ["docker", "exec", "vynex_db", "mysql", "-uroot", "-pvynex123", "-e", sql],
-                check=False,
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL
-            )
-        except Exception:
-            pass
+    online_ips = [ip for ip, is_online in status_map.items() if is_online and ip.count(".") == 3]
+    if online_ips:
+        in_clause = ", ".join(f"'{ip}'" for ip in online_ips)
+        sql = (
+            f"UPDATE RemoteDesktopDB_v3.Devices SET status = 'online', last_online = NOW() "
+            f"WHERE ip_address IN ({in_clause}) AND status != 'online'; "
+            f"UPDATE RemoteDesktopDB_v3.Devices SET status = 'offline' "
+            f"WHERE ip_address NOT IN ({in_clause}) AND status != 'offline';"
+        )
+    else:
+        sql = "UPDATE RemoteDesktopDB_v3.Devices SET status = 'offline' WHERE status != 'offline';"
+    try:
+        subprocess.run(
+            ["docker", "exec", "vynex_db", "mysql", "-uroot", "-pvynex123", "-e", sql],
+            check=False,
+            stdout=subprocess.DEVNULL,
+            stderr=subprocess.DEVNULL,
+            timeout=5
+        )
+    except Exception:
+        pass
 
 def main():
-    print("Vynex WireGuard Device Status Sync Daemon Started", flush=True)
+    print("Vynex WireGuard Device Status Sync Daemon Started (3s batch sync)", flush=True)
     while True:
         try:
             status_map = get_wireguard_status()
@@ -49,7 +58,7 @@ def main():
                 update_mysql(status_map)
         except Exception:
             pass
-        time.sleep(5)
+        time.sleep(3)
 
 if __name__ == "__main__":
     main()
