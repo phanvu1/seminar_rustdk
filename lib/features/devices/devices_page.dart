@@ -66,6 +66,22 @@ class _DevicesPageState extends State<DevicesPage> {
     return trimmed;
   }
 
+  String _peerToVpnIp(int peer) {
+    final oct3 = (peer + 1) ~/ 254;
+    final oct4 = ((peer + 1) % 254) + 1;
+    return '10.13.$oct3.$oct4';
+  }
+
+  String? _vpnIpToPeer(String ip) {
+    final match = RegExp(r'^10\.13\.(\d+)\.(\d+)$').firstMatch(ip.trim());
+    if (match == null) return null;
+    final oct3 = int.tryParse(match.group(1)!);
+    final oct4 = int.tryParse(match.group(2)!);
+    if (oct3 == null || oct4 == null || oct4 < 1) return null;
+    final peer = (oct3 * 254) + (oct4 - 1) - 1;
+    return peer > 0 ? '$peer' : null;
+  }
+
   Future<void> _showAddDeviceDialog(BuildContext context) async {
     final api = Provider.of<ApiService>(context, listen: false);
     // Đồng bộ danh sách người dùng và phòng ban mới nhất từ Server
@@ -80,9 +96,9 @@ class _DevicesPageState extends State<DevicesPage> {
     final nameController = TextEditingController();
     final vynexIdController = TextEditingController();
 
-    // Cho phép nhập tay số Peer tự do không giới hạn, tự động khớp với IP 10.13.13.x
-    final peerController = TextEditingController(text: '7');
-    final ipController = TextEditingController(text: '10.13.13.8');
+    // Cho phép nhập tay số Peer tự do (tự động tính IP nội bộ 10.13.x.y theo cấu hình /16)
+    final peerController = TextEditingController(text: '1');
+    final ipController = TextEditingController(text: _peerToVpnIp(1));
 
     String selectedType = 'desktop';
     String selectedOs = 'Windows 11 Pro';
@@ -264,7 +280,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                   onChanged: (val) {
                                     final n = int.tryParse(val.trim());
                                     if (n != null && n > 0) {
-                                      ipController.text = '10.13.13.${n + 1}';
+                                      ipController.text = _peerToVpnIp(n);
                                     }
                                   },
                                 ),
@@ -282,18 +298,15 @@ class _DevicesPageState extends State<DevicesPage> {
                                 TextField(
                                   controller: ipController,
                                   decoration: InputDecoration(
-                                    hintText: '10.13.13.x hoặc IP bất kỳ',
+                                    hintText: '10.13.0.x hoặc IP bất kỳ',
                                     helperText: 'Tự động tính theo Peer hoặc nhập tay tùy ý',
                                     helperStyle: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                                     isDense: true,
                                   ),
                                   onChanged: (val) {
-                                    final match = RegExp(r'^10\.13\.13\.(\d+)$').firstMatch(val.trim());
-                                    if (match != null) {
-                                      final octet = int.tryParse(match.group(1)!);
-                                      if (octet != null && octet >= 2) {
-                                        peerController.text = '${octet - 1}';
-                                      }
+                                    final p = _vpnIpToPeer(val);
+                                    if (p != null) {
+                                      peerController.text = p;
                                     }
                                   },
                                 ),
@@ -396,16 +409,7 @@ class _DevicesPageState extends State<DevicesPage> {
     int selectedDept = device.departmentId ?? (mock.departments.isNotEmpty ? mock.departments.first.departmentId : 1);
     int selectedUser = device.userId ?? (mock.users.isNotEmpty ? mock.users.first.userId : 1);
 
-    String initialPeer = '';
-    if (device.ipAddress != null) {
-      final match = RegExp(r'^10\.13\.13\.(\d+)$').firstMatch(device.ipAddress!.trim());
-      if (match != null) {
-        final octet = int.tryParse(match.group(1)!);
-        if (octet != null && octet >= 2) {
-          initialPeer = '${octet - 1}';
-        }
-      }
-    }
+    final initialPeer = (device.ipAddress != null ? _vpnIpToPeer(device.ipAddress!) : null) ?? '';
     final peerController = TextEditingController(text: initialPeer);
 
     showDialog(
@@ -538,7 +542,7 @@ class _DevicesPageState extends State<DevicesPage> {
                                   onChanged: (val) {
                                     final n = int.tryParse(val.trim());
                                     if (n != null && n > 0) {
-                                      ipController.text = '10.13.13.${n + 1}';
+                                      ipController.text = _peerToVpnIp(n);
                                     }
                                   },
                                 ),
@@ -556,18 +560,15 @@ class _DevicesPageState extends State<DevicesPage> {
                                 TextField(
                                   controller: ipController,
                                   decoration: InputDecoration(
-                                    hintText: '10.13.13.x hoặc IP bất kỳ',
+                                    hintText: '10.13.0.x hoặc IP bất kỳ',
                                     helperText: 'Tự động tính theo Peer hoặc nhập tay tùy ý',
                                     helperStyle: TextStyle(fontSize: 11, color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                                     isDense: true,
                                   ),
                                   onChanged: (val) {
-                                    final match = RegExp(r'^10\.13\.13\.(\d+)$').firstMatch(val.trim());
-                                    if (match != null) {
-                                      final octet = int.tryParse(match.group(1)!);
-                                      if (octet != null && octet >= 2) {
-                                        peerController.text = '${octet - 1}';
-                                      }
+                                    final p = _vpnIpToPeer(val);
+                                    if (p != null) {
+                                      peerController.text = p;
                                     }
                                   },
                                 ),

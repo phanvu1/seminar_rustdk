@@ -14,14 +14,13 @@ A. THIẾT LẬP KẾT NỐI MẠNG AN TOÀN WIREGUARD (BẮT BUỘC TRƯỚC KH
 ------------------------------------------------------------------------
 
 B. DÀNH CHO MÁY KỸ THUẬT VIÊN IT (MÁY ĐẠT - WINDOWS):
-   1. Sau khi bật VPN, chạy file: "Vynex_Quan_Tri_IT.bat"
-   2. Hệ thống sẽ tự động khởi động:
-      - Vynex Client Engine (nền tảng điều khiển)
-      - Bảng Điều Khiển Quản Trị Vynex Manager
-   3. Đăng nhập:
+   1. Sau khi bật VPN, mở trực tiếp:
+      - Vào thư mục "Client\" -> chạy "vynex.exe" (nền tảng điều khiển)
+      - Vào thư mục "Manager\" -> chạy "vynex_manager.exe" (Bảng điều khiển Quản trị)
+   2. Đăng nhập Vynex Manager:
       - Tài khoản: dat
       - Mật khẩu: 123
-   4. Điều khiển máy nhân viên Mai:
+   3. Điều khiển máy nhân viên Mai:
       - Vào mục "Quản lý thiết bị"
       - Chọn thiết bị của Mai (IP: 10.13.13.3) -> Bấm "Kết Nối Ngay"
       - Hệ thống tự động đục lỗ NAT (P2P UDP) hoặc chuyển tiếp qua Relay Server VPS (10.13.13.1:21117).
@@ -29,13 +28,22 @@ B. DÀNH CHO MÁY KỸ THUẬT VIÊN IT (MÁY ĐẠT - WINDOWS):
 ------------------------------------------------------------------------
 
 C. DÀNH CHO MÁY NHÂN VIÊN WINDOWS:
-   1. Chạy file: "Vynex_Nhan_Vien.bat"
+   1. Vào thư mục "Client\" -> chạy trực tiếp "vynex.exe".
    2. Cửa sổ Vynex Client sẽ hiện mã ID và Mật khẩu dùng một lần (OTP).
    3. Cung cấp mã ID và Mật khẩu cho IT để nhận hỗ trợ từ xa.
+   *(Nếu cần gửi ticket hỗ trợ, mở thêm "Manager\vynex_manager.exe")*
 
 ------------------------------------------------------------------------
 
-D. KHỞI CHẠY CHUNG:
-   - Bạn có thể chạy file "run_vynex.bat" và chọn [1] hoặc [2] theo nhu cầu.
+D. CẤU HÌNH MÁY CHỦ TÙY CHỌN (ID / RELAY SERVER):
+   - Mặc định ứng dụng đã được cấu hình tự động kết nối máy chủ VPS Cloud:
+     * ID Server: 10.13.13.1 (hoặc 34.87.182.49)
+     * Relay Server: 10.13.13.1:21117
+     * API Server: http://34.87.182.49:8000
+     * Key: NUvcbnr2VL3iLPCvmn2DjoZGMEtbQ27aEW1djMgev+M=
+   - Nếu bạn muốn nhập thủ công máy chủ khác:
+     * Bấm vào biểu tượng 3 chấm dọc ngay cạnh mã ID máy -> Chọn "ID/Relay Server".
+     * Hoặc vào Cài đặt (Settings) -> Mạng (Network) -> "ID/Relay Server".
+     * Nhập IP/Domain mong muốn và bấm OK. Cấu hình sẽ được lưu vĩnh viễn!
 
 ========================================================================

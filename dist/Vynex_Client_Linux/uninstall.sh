@@ -8,6 +8,10 @@ echo "=========================================================="
 echo "    BẮT ĐẦU GỠ BỎ VYNEX ENTERPRISE (CLIENT & MANAGER)     "
 echo "=========================================================="
 
+TARGET_USER="${SUDO_USER:-$USER}"
+USER_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+[ -z "$USER_HOME" ] && USER_HOME="$HOME"
+
 # 1. Dừng và vô hiệu hóa dịch vụ RustDesk Client
 echo "[1/5] Dừng dịch vụ Vynex Client..."
 sudo systemctl stop rustdesk 2>/dev/null || true
@@ -22,8 +26,10 @@ sudo apt autoremove -y 2>/dev/null || true
 # 3. Xóa toàn bộ file cấu hình và cache Vynex Client
 echo "[3/5] Dọn dẹp cấu hình và bộ nhớ đệm..."
 sudo rm -rf /etc/rustdesk
-rm -rf "$HOME/.config/rustdesk"
-rm -rf "$HOME/.local/share/rustdesk"
+rm -rf "$USER_HOME/.config/rustdesk"
+rm -rf "$USER_HOME/.local/share/rustdesk"
+rm -rf "$HOME/.config/rustdesk" 2>/dev/null || true
+rm -rf "$HOME/.local/share/rustdesk" 2>/dev/null || true
 sudo rm -f /usr/share/applications/rustdesk.desktop
 
 # 4. Tắt và xóa cấu hình VPN WireGuard (nếu có)
@@ -33,8 +39,6 @@ sudo rm -f /etc/wireguard/wg0.conf
 
 # 5. Xóa shortcut trên màn hình Desktop của người dùng
 echo "[5/5] Xóa các biểu tượng ứng dụng trên Desktop..."
-TARGET_USER="${SUDO_USER:-$USER}"
-USER_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 DESKTOP_DIR="$USER_HOME/Desktop"
 
 if [ -d "$DESKTOP_DIR" ]; then

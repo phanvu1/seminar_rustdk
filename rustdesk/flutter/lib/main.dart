@@ -134,10 +134,10 @@ void runMainApp(bool startService) async {
   // register uni links
   await initEnv(kAppTypeMain);
 
-  // Ensure default Vynex Enterprise Server if unset or old local IP
+  // Ensure default Vynex Enterprise Server if unset
   try {
     final curId = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
-    if (curId.isEmpty || curId.startsWith('192.168.') || curId == '34.87.182.49') {
+    if (curId.isEmpty) {
       await bind.mainSetOption(key: 'custom-rendezvous-server', value: '10.13.13.1');
       await bind.mainSetOption(key: 'relay-server', value: '10.13.13.1:21117');
       await bind.mainSetOption(key: 'api-server', value: 'http://34.87.182.49:8000');

@@ -23,6 +23,7 @@ import 'package:provider/provider.dart';
 import 'package:url_launcher/url_launcher.dart';
 import 'package:window_manager/window_manager.dart';
 import 'package:window_size/window_size.dart' as window_size;
+import 'package:flutter_hbb/mobile/widgets/dialog.dart';
 import '../widgets/button.dart';
 
 class DesktopHomePage extends StatefulWidget {
@@ -255,26 +256,48 @@ class _DesktopHomePageState extends State<DesktopHomePage>
 
   Widget buildPopupMenu(BuildContext context) {
     final textColor = Theme.of(context).textTheme.titleLarge?.color;
-    RxBool hover = false.obs;
-    return InkWell(
-      onTap: DesktopTabPage.onAddSetting,
-      child: Tooltip(
-        message: translate('Settings'),
-        child: Obx(
-          () => CircleAvatar(
-            radius: 15,
-            backgroundColor: hover.value
-                ? Theme.of(context).scaffoldBackgroundColor
-                : Theme.of(context).colorScheme.background,
-            child: Icon(
-              Icons.more_vert_outlined,
-              size: 20,
-              color: hover.value ? textColor : textColor?.withOpacity(0.5),
-            ),
-          ),
+    return PopupMenuButton<String>(
+      tooltip: translate('Settings'),
+      icon: CircleAvatar(
+        radius: 15,
+        backgroundColor: Theme.of(context).colorScheme.background,
+        child: Icon(
+          Icons.more_vert_outlined,
+          size: 20,
+          color: textColor?.withOpacity(0.7),
         ),
       ),
-      onHover: (value) => hover.value = value,
+      onSelected: (value) {
+        if (value == 'server') {
+          showServerSettings(gFFI.dialogManager, setState);
+        } else if (value == 'network') {
+          DesktopTabPage.onAddSetting(initialPage: SettingsTabKey.network);
+        } else {
+          DesktopTabPage.onAddSetting();
+        }
+      },
+      itemBuilder: (BuildContext context) => <PopupMenuEntry<String>>[
+        PopupMenuItem<String>(
+          value: 'server',
+          child: Row(
+            children: [
+              Icon(Icons.dns_outlined, size: 18, color: textColor),
+              SizedBox(width: 8),
+              Text(translate('ID/Relay Server')),
+            ],
+          ),
+        ),
+        PopupMenuItem<String>(
+          value: 'settings',
+          child: Row(
+            children: [
+              Icon(Icons.settings_outlined, size: 18, color: textColor),
+              SizedBox(width: 8),
+              Text(translate('Settings')),
+            ],
+          ),
+        ),
+      ],
     );
   }
 

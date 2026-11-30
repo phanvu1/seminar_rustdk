@@ -19,7 +19,7 @@
 
 ## 1. TỔNG HỢP DANH SÁCH CÁC TỆP THAY ĐỔI VÀ THÊM MỚI
 
-### A. Các tệp mã nguồn được chỉnh sửa (20 tệp):
+### A. Các tệp mã nguồn được chỉnh sửa:
 | STT | Đường dẫn tệp | Mục đích thay đổi | Người thực hiện |
 |---|---|---|---|
 | 1 | `rustdesk/Cargo.toml` | Đổi tên sản phẩm `Vynex Remote Desktop` | Người dùng |
@@ -35,11 +35,12 @@
 | 11 | `rustdesk/src/lang/vi.rs` | Tối ưu hóa toàn bộ câu từ tiếng Việt tự nhiên, chuẩn kỹ thuật | Người dùng |
 | 12 | `rustdesk/libs/hbb_common/src/proxy.rs` | Việt hóa thông báo lỗi rớt kết nối mạng | Người dùng / Trợ lý |
 | 13 | `rustdesk/libs/hbb_common/src/config.rs` | Nạp IP VPS `10.13.13.1`, cổng `21116`, `21117`, Public Key | Trợ lý |
-| 14 | `rustdesk/flutter/lib/common.dart` | Đọc tham số `--token`, `--it-user`, tích hợp chốt chặn bảo mật | Trợ lý |
-| 15 | `rustdesk/flutter/lib/main.dart` | Khởi tạo cấu hình Server Vynex tự động nếu cấu hình trống | Trợ lý |
-| 16 | `rustdesk/src/version.rs` | Cập nhật ngày build | Trợ lý |
-| 17 | `rustdesk/flutter/.flutter-plugins-dependencies` | Plugin build cache (tự động) | Flutter Tool |
-| 18 | `rustdesk/flutter/android/.gradle/...` | File hashes build Gradle | Gradle Tool |
+| 14 | `rustdesk/flutter/lib/common.dart` | Đọc tham số `--token`, `--it-user`, tích hợp Permission Guard & giữ nguyên cấu hình Server người dùng nhập tay | Trợ lý |
+| 15 | `rustdesk/flutter/lib/main.dart` | Tự động nạp cấu hình VPS Vynex khi khởi chạy lần đầu (`curId.isEmpty`), không ghi đè cấu hình tùy chỉnh | Trợ lý |
+| 16 | `rustdesk/flutter/lib/desktop/pages/desktop_home_page.dart` | Bổ sung menu truy cập nhanh **ID/Relay Server** và **Cài đặt** ngay tại nút 3 chấm cạnh mã ID | Trợ lý |
+| 17 | `rustdesk/src/version.rs` | Cập nhật ngày build | Trợ lý |
+| 18 | `rustdesk/flutter/.flutter-plugins-dependencies` | Plugin build cache (tự động) | Flutter Tool |
+| 19 | `rustdesk/flutter/android/.gradle/...` | File hashes build Gradle | Gradle Tool |
 
 ### B. Các tệp được thêm mới (15 tệp):
 * `rustdesk/flutter/lib/vynex_permission_guard.dart`: Module chốt chặn kiểm tra phân quyền RBAC Zero-Trust với Backend trước khi mở kết nối.
@@ -117,8 +118,8 @@ if (!authCheck.allowed) {
 ```
 
 #### Cơ chế hoạt động:
-1. **Trường hợp mở từ Vynex Manager:** Launcher truyền kèm cờ bí mật `--token <vynex_token>` và `--it-user <id>`. Permission Guard gửi token này lên Backend kiểm tra; nếu hợp lệ, phiên điều khiển lập tức được thông qua.
-2. **Trường hợp tự mở Client nhập tay:** Guard sẽ gửi yêu cầu xác thực thời gian thực tới Backend (`/api/permissions/check`). Nếu tài khoản IT đó chưa được Admin duyệt quyền 24h đối với thiết bị này, kết nối bị **hủy bỏ ngay lập tức** và hiển thị hộp thoại cảnh báo: `"Từ chối truy cập: Bạn chưa được cấp quyền điều khiển thiết bị này trên Vynex Manager"`.
+1. **Trường hợp mở từ Vynex Manager:** Launcher truyền kèm cờ bí mật `--token <vynex_token_...>` và `--it-user <id>`. Permission Guard gửi token này lên Backend (`/api/permissions/check?token=...&rustdesk_id=...`) để kiểm tra; nếu hợp lệ, phiên điều khiển lập tức được thông qua.
+2. **Trường hợp tự mở Client nhập tay:** Guard gửi yêu cầu xác thực thời gian thực tới Backend (`/api/permissions/check?rustdesk_id=...&user_id=...`). Nếu tài khoản IT chưa được Admin duyệt quyền (24h) đối với thiết bị này — hoặc nếu Backend không phản hồi (**Fail-Safe / Zero-Trust**) — kết nối bị **hủy bỏ ngay lập tức** và hiển thị hộp thoại cảnh báo: `"Từ chối truy cập: Bạn chưa được cấp quyền điều khiển thiết bị này trên Vynex Manager"`.
 
 ---
 
@@ -140,17 +141,20 @@ pub static ref DEFAULT_SETTINGS: RwLock<HashMap<String, String>> =
 ]));
 ```
 
-### Trong `rustdesk/flutter/lib/main.dart`:
+### Trong `rustdesk/flutter/lib/main.dart`, `common.dart` & `desktop_home_page.dart`:
 ```dart
-// Tự động gán máy chủ mặc định khi khởi chạy lần đầu:
+// main.dart: Chỉ gán máy chủ VPS mặc định khi cấu hình còn trống (lần đầu cài đặt)
 final curId = bind.mainGetOptionSync(key: 'custom-rendezvous-server').trim();
-if (curId.isEmpty || curId.startsWith('192.168.') || curId == '34.87.182.49') {
+if (curId.isEmpty) {
   await bind.mainSetOption(key: 'custom-rendezvous-server', value: '10.13.13.1');
   await bind.mainSetOption(key: 'relay-server', value: '10.13.13.1:21117');
   await bind.mainSetOption(key: 'api-server', value: 'http://34.87.182.49:8000');
   await bind.mainSetOption(key: 'key', value: 'NUvcbnr2VL3iLPCvmn2DjoZGMEtbQ27aEW1djMgev+M=');
 }
 ```
+* **Cho phép nhập tay Server tùy chỉnh:** Trong `common.dart` (`ServerConfig.fromOptions`) và `main.dart`, mọi cấu hình người dùng nhập tay (IP công khai `34.87.182.49`, IP mạng LAN `192.168.x.x` hoặc tên miền riêng) đều được giữ nguyên vĩnh viễn và **không bao giờ bị ghi đè** khi khởi động lại.
+* **Truy cập nhanh cài đặt mạng (`desktop_home_page.dart`):** Bấm vào nút **3 chấm dọc** ngay cạnh mã ID máy để mở trực tiếp hộp thoại **ID/Relay Server** (hoặc vào **Cài đặt ➔ Mạng ➔ ID/Relay Server**).
+* **Trên Ubuntu Linux (`dist/Vynex_Client_Linux/install.sh`):** Script tự động nhận diện thư mục người dùng thật (`$USER_HOME`) kể cả khi chạy với `sudo`, ghi đồng bộ cấu hình vào cả `/etc/rustdesk/` và `~/.config/rustdesk/` (`RustDesk.toml` & `RustDesk2.toml`).
 
 ### 5.2. Cấu hình Direct Server (TCP Cổng 21118) cho kết nối cùng mạng
 Khi hai máy ở cùng mạng nội bộ (LAN) hoặc cùng kết nối VPN WireGuard (`10.13.13.0/24`):

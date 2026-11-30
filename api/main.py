@@ -6,7 +6,7 @@ import json
 import os
 import time
 from typing import Optional, List
-from fastapi import FastAPI, Depends, HTTPException, Header, status
+from fastapi import FastAPI, Depends, HTTPException, Header, Request, status
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
@@ -295,8 +295,15 @@ def root(db: Session = Depends(get_db)):
 
 # --- NHÓM 1: AUTHENTICATION & PROFILE (AUTH-01 -> AUTH-10) ---
 
+# Danh sách IP VPN được phép đăng nhập tài khoản Admin (Admin Peer Binding):
+# - 10.13.0.3: Máy Admin chính (peer1.conf mới)
+# - 10.13.0.22: Máy Admin dự phòng demo (peer20.conf mới)
+# - 10.13.13.2, 10.13.13.21: IP cũ tương thích ngược
+# - 127.0.0.1: Localhost trên VPS
+ALLOWED_ADMIN_IPS = {"10.13.0.3", "10.13.0.22", "10.13.13.2", "10.13.13.21", "127.0.0.1"}
+
 @app.post("/api/auth/login")
-def login(req: LoginRequest, db: Session = Depends(get_db)):
+def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
     """
     Xác thực đăng nhập hệ thống:
     1. Ưu tiên tìm kiếm trực tiếp theo username, email hoặc số điện thoại.
@@ -358,6 +365,27 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
             status_code=status.HTTP_403_FORBIDDEN,
             detail=f"Tài khoản '{username}' đang ở trạng thái '{user_status}'. Vui lòng liên hệ Admin để mở khóa."
         )
+
+    client_ip = request.client.host if request.client else "unknown"
+
+    # Bước 4.5: Admin Peer/IP Binding (Chống đăng nhập trái phép tài khoản Admin từ máy lạ)
+    if role_id == 1 and client_ip not in ALLOWED_ADMIN_IPS:
+        try:
+            db.execute(text("""
+                INSERT INTO ActivityLogs (user_id, action, description, ip_address, target_type, status)
+                VALUES (:uid, 'LOGIN_BLOCKED', :desc, :ip, 'USER', 'blocked')
+            """), {
+                "uid": user_id,
+                "desc": f"CẢNH BÁO BẢO MẬT: Chặn đăng nhập Admin @{username} từ IP không được ủy quyền ({client_ip})",
+                "ip": client_ip,
+            })
+            db.commit()
+        except Exception:
+            pass
+        raise HTTPException(
+            status_code=status.HTTP_403_FORBIDDEN,
+            detail=f"CHÍNH SÁCH BẢO MẬT: Tài khoản Admin chỉ được phép đăng nhập từ máy quản trị đã cấp Peer VPN (peer1: 10.13.0.3 hoặc peer20: 10.13.0.22). IP hiện tại ({client_ip}) bị từ chối!"
+        )
         
     role_name = "admin" if role_id == 1 else ("it" if role_id == 2 else "user")
     
@@ -374,8 +402,8 @@ def login(req: LoginRequest, db: Session = Depends(get_db)):
     try:
         db.execute(text("""
             INSERT INTO ActivityLogs (user_id, action, description, ip_address, target_type, status)
-            VALUES (:uid, 'LOGIN', :desc, '127.0.0.1', 'USER', 'success')
-        """), {"uid": user_id, "desc": f"Người dùng @{username} ({full_name}) đăng nhập thành công"})
+            VALUES (:uid, 'LOGIN', :desc, :ip, 'USER', 'success')
+        """), {"uid": user_id, "desc": f"Người dùng @{username} ({full_name}) đăng nhập thành công", "ip": client_ip})
         db.commit()
     except Exception:
         pass

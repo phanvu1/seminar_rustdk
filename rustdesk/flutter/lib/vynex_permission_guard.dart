@@ -19,7 +19,7 @@ class VynexAuthResult {
 /// - Chặn đứng hành vi tự nhập ID/Pass khi chưa được Admin cấp quyền trên Vynex Manager.
 /// - Cho phép kết nối trực tiếp nếu được kích hoạt từ Vynex Manager kèm Session Token hợp lệ.
 class VynexPermissionGuard {
-  static const String apiBaseUrl = 'http://localhost:8000';
+  static const String apiBaseUrl = 'http://34.87.182.49:8000';
   static const Duration timeout = Duration(milliseconds: 2500);
 
   // Lưu trữ token và it_user được truyền qua CLI

@@ -75,32 +75,45 @@ fi
 
 # 5. Tiêm cấu hình Server VPS và Public Key tự động vào Client
 echo "[4/4] Tự động cấu hình máy chủ VPS Cloud & Public Key..."
+TARGET_USER="${SUDO_USER:-$USER}"
+USER_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
+[ -z "$USER_HOME" ] && USER_HOME="$HOME"
+
 CONFIG_CONTENT="[options]
 custom-rendezvous-server = '10.13.13.1'
 relay-server = '10.13.13.1:21117'
-api-server = 'http://10.13.13.1:8000'
+api-server = 'http://34.87.182.49:8000'
 key = 'NUvcbnr2VL3iLPCvmn2DjoZGMEtbQ27aEW1djMgev+M='
 allow-auto-disconnect = 'N'
 verification-method = 'both'"
 
-# Áp dụng cho cấp hệ thống
+# Áp dụng cho cấp hệ thống (/etc/rustdesk/)
 sudo mkdir -p /etc/rustdesk
+echo "$CONFIG_CONTENT" | sudo tee /etc/rustdesk/RustDesk.toml > /dev/null
 echo "$CONFIG_CONTENT" | sudo tee /etc/rustdesk/RustDesk2.toml > /dev/null
 
-# Áp dụng cho user hiện tại
-mkdir -p "$HOME/.config/rustdesk"
-echo "$CONFIG_CONTENT" > "$HOME/.config/rustdesk/RustDesk2.toml"
+# Áp dụng cho thư mục cấu hình của User Desktop ($USER_HOME/.config/rustdesk/)
+sudo mkdir -p "$USER_HOME/.config/rustdesk"
+echo "$CONFIG_CONTENT" | sudo tee "$USER_HOME/.config/rustdesk/RustDesk.toml" > /dev/null
+echo "$CONFIG_CONTENT" | sudo tee "$USER_HOME/.config/rustdesk/RustDesk2.toml" > /dev/null
+sudo chown -R "$TARGET_USER:$TARGET_USER" "$USER_HOME/.config/rustdesk"
 
-# Khởi động lại service client
+# Nếu chạy dưới sudo thì $HOME là /root, cũng ghi vào /root để đồng bộ
+if [ -n "$HOME" ] && [ "$HOME" != "$USER_HOME" ]; then
+    mkdir -p "$HOME/.config/rustdesk"
+    echo "$CONFIG_CONTENT" > "$HOME/.config/rustdesk/RustDesk.toml"
+    echo "$CONFIG_CONTENT" > "$HOME/.config/rustdesk/RustDesk2.toml"
+fi
+
+# Khởi động lại service client để nhận ngay cấu hình máy chủ
 sudo systemctl restart rustdesk 2>/dev/null || true
 
 # 6. Thiết lập quyền thực thi cho các script khởi chạy
 chmod +x "$SCRIPT_DIR/run_manager.sh" 2>/dev/null || true
 chmod +x "$SCRIPT_DIR/run_vynex.sh" 2>/dev/null || true
+chmod +x "$SCRIPT_DIR/uninstall.sh" 2>/dev/null || true
 
 # 7. Tạo shortcut trên Desktop cho Vynex Manager & Vynex Client
-TARGET_USER="${SUDO_USER:-$USER}"
-USER_HOME=$(getent passwd "$TARGET_USER" | cut -d: -f6)
 DESKTOP_DIR="$USER_HOME/Desktop"
 
 if [ -d "$DESKTOP_DIR" ]; then
