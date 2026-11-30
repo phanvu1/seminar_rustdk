@@ -173,6 +173,62 @@ class _PerformancePageState extends State<PerformancePage> {
                 ],
               ),
             ),
+            const SizedBox(height: 20),
+
+            // Capacity Estimation Card
+            Builder(builder: (context) {
+              final activeSess = (counts['active_sessions'] ?? 0) as int;
+              final onlineDev = (counts['devices_online'] ?? 0) as int;
+              const maxRelay1080p = 25;
+              final benchRps = _benchResult != null ? (double.tryParse('${_benchResult!['rps']}') ?? 15.0) : 15.0;
+              final estControlDevices = (benchRps * 5).round();
+              final relayRatio = (activeSess / maxRelay1080p).clamp(0.0, 1.0);
+              return Container(
+                width: double.infinity,
+                padding: const EdgeInsets.all(20),
+                decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: borderColor)),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text('Ước tính Khả năng Chịu tải & Ngưỡng Phiên Tối đa', style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold)),
+                    const SizedBox(height: 12),
+                    Wrap(
+                      spacing: 32,
+                      runSpacing: 12,
+                      children: [
+                        _infoChip('Control Plane (API + DB)', '$onlineDev / ~$estControlDevices máy active (${benchRps.toStringAsFixed(1)} req/s)'),
+                        _infoChip('Relay hbbr (1080p ~4 Mbps)', '$activeSess / ~25 phiên đồng thời (VPS 100 Mbps)'),
+                        _infoChip('WireGuard Direct (10.13.0.x)', '~20–25 phiên 1080p (~40–50 phiên 720p)'),
+                        _infoChip('P2P Internet thuần', 'Không giới hạn bởi băng thông VPS'),
+                      ],
+                    ),
+                    const SizedBox(height: 14),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(6),
+                            child: LinearProgressIndicator(
+                              value: relayRatio,
+                              minHeight: 8,
+                              backgroundColor: borderColor,
+                              valueColor: AlwaysStoppedAnimation<Color>(
+                                relayRatio > 0.8 ? AppConstants.statusRejected : AppConstants.statusOnline,
+                              ),
+                            ),
+                          ),
+                        ),
+                        const SizedBox(width: 12),
+                        Text(
+                          'Tải Data Plane: $activeSess/$maxRelay1080p phiên (${(relayRatio * 100).toStringAsFixed(0)}%)',
+                          style: TextStyle(fontSize: 12, color: subText, fontWeight: FontWeight.w500),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              );
+            }),
           ],
 
           if (_benchResult != null) ...[
