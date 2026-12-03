@@ -12,13 +12,34 @@ from fastapi.responses import FileResponse
 from pydantic import BaseModel
 from sqlalchemy.orm import Session
 from sqlalchemy import text
-from database import get_db
+from database import get_db, engine
 
 app = FastAPI(
     title="Vynex Enterprise Remote Access API",
     description="Hệ thống Quản trị, Phân quyền RBAC & Điều khiển Từ xa Vynex",
     version="2.0.0"
 )
+
+
+@app.on_event("startup")
+def _ensure_branch_columns():
+    """Đảm bảo bảng Users và Devices có cột branch_id trên DB hiện hữu."""
+    try:
+        with engine.begin() as conn:
+            for tbl in ("Users", "Devices"):
+                exists = conn.execute(
+                    text("""
+                        SELECT COUNT(*) FROM INFORMATION_SCHEMA.COLUMNS
+                        WHERE TABLE_SCHEMA = DATABASE()
+                          AND TABLE_NAME = :tbl
+                          AND COLUMN_NAME = 'branch_id'
+                    """),
+                    {"tbl": tbl},
+                ).scalar()
+                if not exists:
+                    conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN branch_id INT NULL"))
+    except Exception:
+        pass
 
 # Cấu hình CORS để Dashboard kết nối thông suốt
 app.add_middleware(
@@ -212,12 +233,25 @@ class DepartmentUpdate(BaseModel):
     description: Optional[str] = None
     manager_id: Optional[int] = None
 
+class BranchCreate(BaseModel):
+    code: str
+    name: str
+    address: Optional[str] = None
+    ip_subnet: Optional[str] = None
+
+class BranchUpdate(BaseModel):
+    code: Optional[str] = None
+    name: Optional[str] = None
+    address: Optional[str] = None
+    ip_subnet: Optional[str] = None
+
 class DeviceCreate(BaseModel):
     user_id: int
     device_name: str
     rustdesk_id: str
     ip_address: Optional[str] = "10.13.13.2"
     department_id: Optional[int] = None
+    branch_id: Optional[int] = None
     device_type: Optional[str] = "desktop"
     os_name: Optional[str] = "Windows 11 Pro"
 
@@ -455,16 +489,20 @@ def get_users(db: Session = Depends(get_db)):
     try:
         query = text("""
             SELECT u.user_id, u.username, u.full_name, u.email, u.phone, u.role_id, u.status, 
-                   u.department_id, d.name as department_name
+                   u.department_id, d.name as department_name,
+                   u.branch_id, b.name as branch_name
             FROM Users u
             LEFT JOIN Departments d ON u.department_id = d.department_id
+            LEFT JOIN Branches b ON u.branch_id = b.branch_id
             WHERE u.deleted_at IS NULL
         """)
         users = db.execute(query).fetchall()
         return {"data": [{
             "user_id": u[0], "username": u[1], "full_name": u[2], "email": u[3],
             "phone": u[4], "role_id": u[5], "status": u[6], "department_id": u[7],
-            "department_name": u[8] or "Chưa phân bổ"
+            "department_name": u[8] or "Chưa phân bổ",
+            "branch_id": u[9],
+            "branch_name": u[10] or "Chưa gán trụ sở"
         } for u in users]}
     except Exception as e:
         return {"data": [], "error": str(e)}
@@ -473,26 +511,27 @@ def get_users(db: Session = Depends(get_db)):
 def create_user(req: UserCreate, db: Session = Depends(get_db)):
     """Tạo người dùng mới hoặc khôi phục/cập nhật nếu username đã tồn tại"""
     try:
+        branch_val = None if (req.branch_id is None or req.branch_id == 0) else req.branch_id
         existing = db.execute(text("SELECT user_id, deleted_at FROM Users WHERE username = :u"), {"u": req.username}).fetchone()
         if existing:
             db.execute(text("""
                 UPDATE Users SET full_name = :f, password_hash = :p, role_id = :r, 
-                department_id = :d, email = :e, phone = :ph, status = 'active', deleted_at = NULL 
+                department_id = :d, branch_id = :b, email = :e, phone = :ph, status = 'active', deleted_at = NULL 
                 WHERE user_id = :uid
             """), {
                 "uid": existing[0], "f": req.full_name, "p": req.password_hash or "123",
-                "r": req.role_id, "d": req.department_id, "e": req.email, "ph": req.phone
+                "r": req.role_id, "d": req.department_id, "b": branch_val, "e": req.email, "ph": req.phone
             })
             db.commit()
             return {"message": f"Kích hoạt và cập nhật tài khoản '{req.username}' thành công"}
 
         query = text("""
-            INSERT INTO Users (username, password_hash, full_name, role_id, department_id, email, phone, status)
-            VALUES (:u, :p, :f, :r, :d, :e, :ph, 'active')
+            INSERT INTO Users (username, password_hash, full_name, role_id, department_id, branch_id, email, phone, status)
+            VALUES (:u, :p, :f, :r, :d, :b, :e, :ph, 'active')
         """)
         db.execute(query, {
             "u": req.username, "p": req.password_hash or "123", "f": req.full_name,
-            "r": req.role_id, "d": req.department_id, "e": req.email, "ph": req.phone
+            "r": req.role_id, "d": req.department_id, "b": branch_val, "e": req.email, "ph": req.phone
         })
         db.commit()
         return {"message": f"Tạo người dùng '{req.username}' thành công"}
@@ -522,6 +561,9 @@ def update_user(id: int, req: UserUpdate, db: Session = Depends(get_db)):
         if req.department_id is not None:
             updates.append("department_id = :d")
             params["d"] = req.department_id
+        if req.branch_id is not None:
+            updates.append("branch_id = :b")
+            params["b"] = None if req.branch_id == 0 else req.branch_id
         if req.status is not None:
             updates.append("status = :s")
             params["s"] = req.status
@@ -606,12 +648,75 @@ def delete_user(id: int, current_user: dict = Depends(require_admin), db: Sessio
 def get_branches(db: Session = Depends(get_db)):
     """Lấy danh sách các Trụ sở từ cơ sở dữ liệu"""
     try:
-        rows = db.execute(text("SELECT branch_id, code, name, address, ip_subnet FROM Branches ORDER BY branch_id ASC")).fetchall()
+        rows = db.execute(text("""
+            SELECT b.branch_id, b.code, b.name, b.address, b.ip_subnet,
+                   (SELECT COUNT(*) FROM Users u WHERE u.branch_id = b.branch_id AND u.deleted_at IS NULL) as member_count,
+                   (SELECT COUNT(*) FROM Devices dev WHERE dev.branch_id = b.branch_id AND dev.deleted_at IS NULL) as device_count
+            FROM Branches b
+            ORDER BY b.branch_id ASC
+        """)).fetchall()
         return {"data": [{
-            "branch_id": r[0], "code": r[1], "name": r[2], "address": r[3], "ip_subnet": r[4]
+            "branch_id": r[0], "code": r[1], "name": r[2], "address": r[3], "ip_subnet": r[4],
+            "member_count": r[5] or 0, "device_count": r[6] or 0
         } for r in rows]}
     except Exception as e:
         return {"data": [], "error": str(e)}
+
+@app.post("/api/branches")
+def create_branch(req: BranchCreate, db: Session = Depends(get_db)):
+    try:
+        db.execute(text("""
+            INSERT INTO Branches (code, name, address, ip_subnet)
+            VALUES (:code, :name, :address, :ip_subnet)
+        """), {
+            "code": req.code.strip().upper(),
+            "name": req.name.strip(),
+            "address": req.address.strip() if req.address else None,
+            "ip_subnet": req.ip_subnet.strip() if req.ip_subnet else None,
+        })
+        db.commit()
+        return {"message": f"Tạo trụ sở '{req.name}' thành công"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Không thể tạo trụ sở: {e}")
+
+@app.put("/api/branches/{id}")
+def update_branch(id: int, req: BranchUpdate, db: Session = Depends(get_db)):
+    try:
+        updates = []
+        params = {"id": id}
+        if req.code is not None:
+            updates.append("code = :code")
+            params["code"] = req.code.strip().upper()
+        if req.name is not None:
+            updates.append("name = :name")
+            params["name"] = req.name.strip()
+        if req.address is not None:
+            updates.append("address = :address")
+            params["address"] = req.address.strip() or None
+        if req.ip_subnet is not None:
+            updates.append("ip_subnet = :ip_subnet")
+            params["ip_subnet"] = req.ip_subnet.strip() or None
+        if not updates:
+            return {"message": "Không có thông tin thay đổi"}
+        db.execute(text(f"UPDATE Branches SET {', '.join(updates)} WHERE branch_id = :id"), params)
+        db.commit()
+        return {"message": f"Cập nhật trụ sở ID {id} thành công"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Không thể cập nhật trụ sở: {e}")
+
+@app.delete("/api/branches/{id}")
+def delete_branch(id: int, db: Session = Depends(get_db)):
+    try:
+        db.execute(text("UPDATE Users SET branch_id = NULL WHERE branch_id = :id"), {"id": id})
+        db.execute(text("UPDATE Devices SET branch_id = NULL WHERE branch_id = :id"), {"id": id})
+        db.execute(text("DELETE FROM Branches WHERE branch_id = :id"), {"id": id})
+        db.commit()
+        return {"message": f"Đã xóa trụ sở ID {id}"}
+    except Exception as e:
+        db.rollback()
+        raise HTTPException(status_code=400, detail=f"Không thể xóa trụ sở: {e}")
 
 @app.get("/api/departments")
 def get_departments(db: Session = Depends(get_db)):
@@ -694,10 +799,12 @@ def get_devices(db: Session = Depends(get_db)):
             SELECT d.device_id, d.device_name, d.rustdesk_id, d.ip_address, d.status, 
                    d.user_id, u.full_name as owner_name, d.last_online,
                    d.department_id, dep.name as department_name, d.device_type,
-                   d.mac_address, d.os_name, d.last_heartbeat
+                   d.mac_address, d.os_name, d.last_heartbeat,
+                   d.branch_id, b.name as branch_name
             FROM Devices d
             LEFT JOIN Users u ON d.user_id = u.user_id
             LEFT JOIN Departments dep ON d.department_id = dep.department_id
+            LEFT JOIN Branches b ON d.branch_id = b.branch_id
             WHERE d.deleted_at IS NULL
         """)
         rows = db.execute(query).fetchall()
@@ -706,7 +813,9 @@ def get_devices(db: Session = Depends(get_db)):
             "status": r[4], "user_id": r[5], "user_name": r[6], "last_online": str(r[7]) if r[7] else None,
             "department_id": r[8], "department_name": r[9], "device_type": r[10] or "desktop",
             "mac_address": r[11], "os_name": r[12] or "Windows 11 Pro",
-            "last_heartbeat": str(r[13]) if r[13] else None
+            "last_heartbeat": str(r[13]) if r[13] else None,
+            "branch_id": r[14],
+            "branch_name": r[15] or "Chưa gán trụ sở"
         } for r in rows]}
     except Exception as e:
         return {"data": [], "error": str(e)}
@@ -716,6 +825,7 @@ def create_device(req: DeviceCreate, db: Session = Depends(get_db)):
     try:
         clean_rid = req.rustdesk_id.strip()
         clean_rid_nospace = clean_rid.replace(" ", "")
+        branch_val = None if (req.branch_id is None or req.branch_id == 0) else req.branch_id
 
         # Kiểm tra xem rustdesk_id đã tồn tại trong DB chưa (kể cả có/không có khoảng trắng)
         existing = db.execute(
@@ -729,25 +839,25 @@ def create_device(req: DeviceCreate, db: Session = Depends(get_db)):
             db.execute(text("""
                 UPDATE Devices 
                 SET user_id = :uid, device_name = :dname, rustdesk_id = :rid, ip_address = :ip, 
-                    department_id = :dept, device_type = :dtype, os_name = :os, status = 'online', 
+                    department_id = :dept, branch_id = :branch, device_type = :dtype, os_name = :os, status = 'online', 
                     deleted_at = NULL, updated_at = CURRENT_TIMESTAMP
                 WHERE device_id = :did
             """), {
                 "did": dev_id, "uid": req.user_id, "dname": req.device_name,
-                "rid": clean_rid, "ip": req.ip_address, "dept": req.department_id, "dtype": req.device_type,
-                "os": req.os_name or "Windows 11 Pro"
+                "rid": clean_rid, "ip": req.ip_address, "dept": req.department_id, "branch": branch_val,
+                "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
             })
             db.commit()
             return {"message": f"Cập nhật và kích hoạt thiết bị '{req.device_name}' (ID: {clean_rid}) thành công"}
 
         query = text("""
-            INSERT INTO Devices (user_id, device_name, rustdesk_id, ip_address, department_id, device_type, os_name, status, last_online)
-            VALUES (:uid, :dname, :rid, :ip, :dept, :dtype, :os, 'online', CURRENT_TIMESTAMP)
+            INSERT INTO Devices (user_id, device_name, rustdesk_id, ip_address, department_id, branch_id, device_type, os_name, status, last_online)
+            VALUES (:uid, :dname, :rid, :ip, :dept, :branch, :dtype, :os, 'online', CURRENT_TIMESTAMP)
         """)
         db.execute(query, {
             "uid": req.user_id, "dname": req.device_name, "rid": clean_rid,
-            "ip": req.ip_address, "dept": req.department_id, "dtype": req.device_type,
-            "os": req.os_name or "Windows 11 Pro"
+            "ip": req.ip_address, "dept": req.department_id, "branch": branch_val,
+            "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
         })
         db.commit()
         return {"message": f"Thêm thiết bị '{req.device_name}' (ID: {clean_rid}) thành công"}
@@ -759,17 +869,18 @@ def create_device(req: DeviceCreate, db: Session = Depends(get_db)):
 def update_device(id: int, req: DeviceCreate, db: Session = Depends(get_db)):
     try:
         clean_rid = req.rustdesk_id.strip()
+        branch_val = None if (req.branch_id is None or req.branch_id == 0) else req.branch_id
         db.execute(text("""
             UPDATE Devices 
             SET user_id = :uid, device_name = :dname, rustdesk_id = :rid,
-                ip_address = :ip, department_id = :dept, device_type = :dtype,
+                ip_address = :ip, department_id = :dept, branch_id = :branch, device_type = :dtype,
                 os_name = :os,
                 updated_at = CURRENT_TIMESTAMP
             WHERE device_id = :did
         """), {
             "did": id, "uid": req.user_id, "dname": req.device_name,
             "rid": clean_rid, "ip": req.ip_address, "dept": req.department_id,
-            "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
+            "branch": branch_val, "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
         })
         db.commit()
         return {"message": f"Cập nhật thiết bị ID {id} thành công"}

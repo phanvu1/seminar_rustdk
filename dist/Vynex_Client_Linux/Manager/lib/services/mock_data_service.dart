@@ -1,6 +1,7 @@
 import '../core/constants.dart';
 import '../models/user_model.dart';
 import '../models/department_model.dart';
+import '../models/branch_model.dart';
 import '../models/device_model.dart';
 import '../models/support_request_model.dart';
 import '../models/permission_model.dart';
@@ -15,6 +16,7 @@ class MockDataService {
     _initData();
   }
 
+  late List<BranchModel> branches;
   late List<DepartmentModel> departments;
   late List<UserModel> users;
   late List<DeviceModel> devices;
@@ -26,6 +28,32 @@ class MockDataService {
   late List<ServerMetricModel> serverMetrics;
 
   void _initData() {
+    branches = [
+      BranchModel(
+        branchId: 1,
+        code: 'BRANCH_A',
+        name: 'Trụ sở A - Hà Nội',
+        address: 'Hà Nội',
+        ipSubnet: '10.13.13.0/24',
+        memberCount: 1,
+        deviceCount: 0,
+      ),
+      BranchModel(
+        branchId: 2,
+        code: 'BRANCH_B',
+        name: 'Trụ sở B - Đà Nẵng',
+        address: 'Đà Nẵng',
+        ipSubnet: '10.13.14.0/24',
+      ),
+      BranchModel(
+        branchId: 3,
+        code: 'BRANCH_C',
+        name: 'Trụ sở C - TP. Hồ Chí Minh',
+        address: 'TP. Hồ Chí Minh',
+        ipSubnet: '10.13.15.0/24',
+      ),
+    ];
+
     departments = [
       DepartmentModel(
         departmentId: 1,
@@ -55,6 +83,8 @@ class MockDataService {
         role: UserRole.admin,
         departmentId: 1,
         departmentName: 'Phòng Kỹ thuật & CNTT',
+        branchId: 1,
+        branchName: 'Trụ sở A - Hà Nội',
         email: 'admin@vynex.vn',
         phone: '0901 234 567',
         status: 'active',

@@ -7,6 +7,8 @@ class UserModel {
   final UserRole role;
   final int? departmentId;
   final String? departmentName;
+  final int? branchId;
+  final String? branchName;
   final String? email;
   final String? phone;
   final String? avatarUrl;
@@ -20,6 +22,8 @@ class UserModel {
     required this.role,
     this.departmentId,
     this.departmentName,
+    this.branchId,
+    this.branchName,
     this.email,
     this.phone,
     this.avatarUrl,
@@ -49,6 +53,8 @@ class UserModel {
       role: parsedRole,
       departmentId: json['department_id'] is int ? json['department_id'] : int.tryParse(json['department_id']?.toString() ?? ''),
       departmentName: json['department_name'],
+      branchId: json['branch_id'] is int ? json['branch_id'] : int.tryParse(json['branch_id']?.toString() ?? ''),
+      branchName: json['branch_name'],
       email: json['email'],
       phone: json['phone'],
       avatarUrl: json['avatar_url'],
@@ -64,6 +70,7 @@ class UserModel {
       'full_name': fullName,
       'role_id': role.roleId,
       'department_id': departmentId,
+      'branch_id': branchId,
       'email': email,
       'phone': phone,
       'avatar_url': avatarUrl,
@@ -76,6 +83,8 @@ class UserModel {
     UserRole? role,
     int? departmentId,
     String? departmentName,
+    int? branchId,
+    String? branchName,
     String? email,
     String? phone,
     String? status,
@@ -87,6 +96,8 @@ class UserModel {
       role: role ?? this.role,
       departmentId: departmentId ?? this.departmentId,
       departmentName: departmentName ?? this.departmentName,
+      branchId: branchId ?? this.branchId,
+      branchName: branchName ?? this.branchName,
       email: email ?? this.email,
       phone: phone ?? this.phone,
       avatarUrl: avatarUrl,

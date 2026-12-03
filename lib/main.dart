@@ -49,6 +49,7 @@ class _VynexAppState extends State<VynexApp> {
           create: (_) => ApiService()
             ..checkHealth()
             ..getUsers()
+            ..getBranches()
             ..getDepartments()
             ..getDevices(),
         ),

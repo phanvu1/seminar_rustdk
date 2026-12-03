@@ -4,6 +4,7 @@ import '../../core/constants.dart';
 import '../../core/network/api_service.dart';
 import '../../models/user_model.dart';
 import '../../models/department_model.dart';
+import '../../models/branch_model.dart';
 import '../../services/mock_data_service.dart';
 import '../../shared/widgets/search_filter_bar.dart';
 import '../../shared/widgets/status_badge.dart';
@@ -18,12 +19,13 @@ class UsersDeptsPage extends StatefulWidget {
 class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProviderStateMixin {
   late TabController _tabController;
   String _searchQuery = '';
+  int? _selectedBranchFilter;
   bool _isLoading = false;
 
   @override
   void initState() {
     super.initState();
-    _tabController = TabController(length: 2, vsync: this);
+    _tabController = TabController(length: 3, vsync: this);
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _fetchData();
     });
@@ -40,6 +42,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     final api = Provider.of<ApiService>(context, listen: false);
     await Future.wait([
       api.getUsers(),
+      api.getBranches(),
       api.getDepartments(),
     ]);
     if (mounted) {
@@ -59,6 +62,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     final phoneController = TextEditingController();
     UserRole selectedRole = UserRole.it;
     int selectedDept = mock.departments.isNotEmpty ? mock.departments.first.departmentId : 1;
+    int? selectedBranch = mock.branches.isNotEmpty ? mock.branches.first.branchId : null;
 
     showDialog(
       context: context,
@@ -151,6 +155,19 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                         ],
                       ),
                       const SizedBox(height: 14),
+                      DropdownButtonFormField<int?>(
+                        value: selectedBranch,
+                        decoration: const InputDecoration(labelText: 'Trụ sở làm việc', isDense: true),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('Chưa gán trụ sở')),
+                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                                value: b.branchId,
+                                child: Text('${b.name} (${b.code})', overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedBranch = v),
+                      ),
+                      const SizedBox(height: 14),
                       Row(
                         children: [
                           Expanded(
@@ -196,6 +213,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                       'full_name': fullNameController.text.trim(),
                       'role_id': selectedRole.roleId,
                       'department_id': selectedDept,
+                      'branch_id': selectedBranch,
                       'email': emailController.text.trim().isNotEmpty ? emailController.text.trim() : null,
                       'phone': phoneController.text.trim().isNotEmpty ? phoneController.text.trim() : null,
                     });
@@ -225,6 +243,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     final phoneController = TextEditingController(text: user.phone ?? '');
     UserRole selectedRole = user.role;
     int selectedDept = user.departmentId ?? (mock.departments.isNotEmpty ? mock.departments.first.departmentId : 1);
+    int? selectedBranch = mock.branches.any((b) => b.branchId == user.branchId) ? user.branchId : null;
 
     showDialog(
       context: context,
@@ -250,6 +269,19 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                       TextField(
                         controller: fullNameController,
                         decoration: const InputDecoration(labelText: 'Họ và tên *', isDense: true),
+                      ),
+                      const SizedBox(height: 14),
+                      DropdownButtonFormField<int?>(
+                        value: selectedBranch,
+                        decoration: const InputDecoration(labelText: 'Trụ sở làm việc', isDense: true),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('Chưa gán trụ sở')),
+                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                                value: b.branchId,
+                                child: Text('${b.name} (${b.code})', overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedBranch = v),
                       ),
                       const SizedBox(height: 14),
                       Row(
@@ -307,11 +339,17 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   onPressed: () async {
                     Navigator.pop(ctx);
                     final deptName = mock.departments.firstWhere((d) => d.departmentId == selectedDept, orElse: () => mock.departments.first).name;
+                    String branchName = 'Chưa gán trụ sở';
+                    if (selectedBranch != null && mock.branches.any((b) => b.branchId == selectedBranch)) {
+                      branchName = mock.branches.firstWhere((b) => b.branchId == selectedBranch).name;
+                    }
                     await api.updateUser(user.userId, {
                       'full_name': fullNameController.text.trim(),
                       'role_id': selectedRole.roleId,
                       'department_id': selectedDept,
                       'department_name': deptName,
+                      'branch_id': selectedBranch ?? 0,
+                      'branch_name': branchName,
                       'email': emailController.text.trim(),
                       'phone': phoneController.text.trim(),
                     });
@@ -402,18 +440,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     final idx = MockDataService().users.indexWhere((u) => u.userId == user.userId);
     if (idx != -1) {
       final old = MockDataService().users[idx];
-      MockDataService().users[idx] = UserModel(
-        userId: old.userId,
-        username: old.username,
-        fullName: old.fullName,
-        role: old.role,
-        departmentId: old.departmentId,
-        departmentName: old.departmentName,
-        email: old.email,
-        phone: old.phone,
-        status: newStatus,
-        lastLogin: old.lastLogin,
-      );
+      MockDataService().users[idx] = old.copyWith(status: newStatus);
       setState(() {});
     }
 
@@ -702,6 +729,145 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     );
   }
 
+  // --- DIALOG: THÊM / SỬA / XÓA TRỤ SỞ ---
+  void _showBranchDialog(BuildContext context, {BranchModel? branch}) {
+    final api = Provider.of<ApiService>(context, listen: false);
+    final codeController = TextEditingController(text: branch?.code ?? '');
+    final nameController = TextEditingController(text: branch?.name ?? '');
+    final addressController = TextEditingController(text: branch?.address ?? '');
+    final subnetController = TextEditingController(text: branch?.ipSubnet ?? '');
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          title: Row(
+            children: [
+              const Icon(Icons.location_city_rounded, color: AppConstants.primaryBlue),
+              const SizedBox(width: 10),
+              Text(branch == null ? 'Thêm Trụ Sở Mới' : 'Cập Nhật Trụ Sở'),
+            ],
+          ),
+          content: SizedBox(
+            width: 460,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Row(
+                  children: [
+                    Expanded(
+                      flex: 2,
+                      child: TextField(
+                        controller: codeController,
+                        decoration: const InputDecoration(
+                          labelText: 'Mã trụ sở *',
+                          hintText: 'BRANCH_D',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      flex: 3,
+                      child: TextField(
+                        controller: subnetController,
+                        decoration: const InputDecoration(
+                          labelText: 'Dải IP Subnet',
+                          hintText: '10.13.16.0/24',
+                          isDense: true,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: nameController,
+                  decoration: const InputDecoration(
+                    labelText: 'Tên trụ sở *',
+                    hintText: 'Ví dụ: Trụ sở D - Cần Thơ',
+                    isDense: true,
+                  ),
+                ),
+                const SizedBox(height: 14),
+                TextField(
+                  controller: addressController,
+                  decoration: const InputDecoration(
+                    labelText: 'Địa chỉ',
+                    hintText: 'Ví dụ: Quận Ninh Kiều, Cần Thơ',
+                    isDense: true,
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppConstants.primaryBlue, foregroundColor: Colors.white),
+              onPressed: () async {
+                if (codeController.text.trim().isEmpty || nameController.text.trim().isEmpty) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Vui lòng nhập Mã trụ sở và Tên trụ sở!')),
+                  );
+                  return;
+                }
+                Navigator.pop(ctx);
+                final payload = {
+                  'code': codeController.text.trim().toUpperCase(),
+                  'name': nameController.text.trim(),
+                  'address': addressController.text.trim(),
+                  'ip_subnet': subnetController.text.trim(),
+                };
+                final ok = branch == null
+                    ? await api.createBranch(payload)
+                    : await api.updateBranch(branch.branchId, payload);
+                if (!mounted) return;
+                _fetchData();
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(ok ? (branch == null ? 'Đã thêm trụ sở mới!' : 'Đã cập nhật trụ sở!') : 'Thao tác thất bại!')),
+                );
+              },
+              child: Text(branch == null ? 'Tạo Trụ Sở' : 'Lưu Thay Đổi'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
+  void _confirmDeleteBranch(BuildContext context, BranchModel branch) {
+    final api = Provider.of<ApiService>(context, listen: false);
+    showDialog(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Xác nhận xóa trụ sở'),
+        content: Text('Xóa "${branch.name}"? Nhân sự và thiết bị thuộc trụ sở này sẽ chuyển về trạng thái "Chưa gán trụ sở".'),
+        actions: [
+          TextButton(onPressed: () => Navigator.pop(ctx), child: const Text('Hủy')),
+          ElevatedButton(
+            style: ElevatedButton.styleFrom(backgroundColor: Colors.red, foregroundColor: Colors.white),
+            onPressed: () async {
+              Navigator.pop(ctx);
+              await api.deleteBranch(branch.branchId);
+              if (!mounted) return;
+              if (_selectedBranchFilter == branch.branchId) {
+                _selectedBranchFilter = null;
+              }
+              _fetchData();
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text('Đã xóa trụ sở ${branch.name}')),
+              );
+            },
+            child: const Text('Xóa'),
+          ),
+        ],
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
@@ -749,6 +915,12 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   ),
                   const SizedBox(width: 10),
                   OutlinedButton.icon(
+                    onPressed: () => _showBranchDialog(context),
+                    icon: const Icon(Icons.location_city_rounded, size: 16),
+                    label: const Text('Thêm Trụ Sở'),
+                  ),
+                  const SizedBox(width: 10),
+                  OutlinedButton.icon(
                     onPressed: () => _showAddDeptDialog(context),
                     icon: const Icon(Icons.domain_add_rounded, size: 16),
                     label: const Text('Thêm Phòng Ban'),
@@ -779,14 +951,54 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
             tabs: [
               Tab(text: 'Danh Sách Người Dùng (${mock.users.length})'),
               Tab(text: 'Cơ Cấu Phòng Ban (${mock.departments.length})'),
+              Tab(text: 'Trụ Sở / Chi Nhánh (${mock.branches.length})'),
             ],
           ),
           const SizedBox(height: 16),
 
-          // Search
-          SearchFilterBar(
-            hintText: 'Tìm kiếm theo tên, username, email, phòng ban...',
-            onSearchChanged: (v) => setState(() => _searchQuery = v),
+          // Search + Branch Filter
+          AnimatedBuilder(
+            animation: _tabController,
+            builder: (context, _) {
+              return Row(
+                children: [
+                  Expanded(
+                    child: SearchFilterBar(
+                      hintText: _tabController.index == 2
+                          ? 'Tìm kiếm theo mã, tên trụ sở, địa chỉ...'
+                          : 'Tìm kiếm theo tên, username, email, phòng ban, trụ sở...',
+                      onSearchChanged: (v) => setState(() => _searchQuery = v),
+                    ),
+                  ),
+                  if (_tabController.index == 0) ...[
+                    const SizedBox(width: 12),
+                    SizedBox(
+                      width: 240,
+                      child: DropdownButtonFormField<int?>(
+                        value: _selectedBranchFilter != null &&
+                                mock.branches.any((b) => b.branchId == _selectedBranchFilter)
+                            ? _selectedBranchFilter
+                            : null,
+                        decoration: const InputDecoration(
+                          labelText: 'Lọc theo Trụ sở',
+                          isDense: true,
+                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                          border: OutlineInputBorder(),
+                        ),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('Tất cả trụ sở')),
+                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                                value: b.branchId,
+                                child: Text(b.name, overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setState(() => _selectedBranchFilter = v),
+                      ),
+                    ),
+                  ],
+                ],
+              );
+            },
           ),
           const SizedBox(height: 16),
 
@@ -797,13 +1009,17 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
               if (_tabController.index == 0) {
                 // USERS LIST
                 List<UserModel> users = List.from(mock.users);
+                if (_selectedBranchFilter != null) {
+                  users = users.where((u) => u.branchId == _selectedBranchFilter).toList();
+                }
                 if (_searchQuery.isNotEmpty) {
                   final q = _searchQuery.toLowerCase();
                   users = users.where((u) {
                     return u.fullName.toLowerCase().contains(q) ||
                         u.username.toLowerCase().contains(q) ||
                         (u.email ?? '').toLowerCase().contains(q) ||
-                        (u.departmentName ?? '').toLowerCase().contains(q);
+                        (u.departmentName ?? '').toLowerCase().contains(q) ||
+                        (u.branchName ?? '').toLowerCase().contains(q);
                   }).toList();
                 }
 
@@ -944,14 +1160,18 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                                 ],
                               ),
                             ),
-                            // Dept & Phone
+                            // Dept, Branch & Phone
                             Expanded(
                               flex: 3,
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
                                   Text(u.departmentName ?? 'Chưa phân bổ', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                  Text('SĐT: ${u.phone ?? "N/A"}', style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8))),
+                                  Text(
+                                    '${u.branchName ?? "Chưa gán trụ sở"} • SĐT: ${u.phone ?? "N/A"}',
+                                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                                    overflow: TextOverflow.ellipsis,
+                                  ),
                                 ],
                               ),
                             ),
@@ -998,7 +1218,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                     },
                   ),
                 );
-              } else {
+              } else if (_tabController.index == 1) {
                 // DEPARTMENTS LIST
                 final depts = mock.departments;
                 return Card(
@@ -1077,6 +1297,112 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                       );
                     },
                   ),
+                );
+              } else {
+                // BRANCHES LIST
+                List<BranchModel> branches = List.from(mock.branches);
+                if (_searchQuery.isNotEmpty) {
+                  final q = _searchQuery.toLowerCase();
+                  branches = branches.where((b) {
+                    return b.name.toLowerCase().contains(q) ||
+                        b.code.toLowerCase().contains(q) ||
+                        (b.address ?? '').toLowerCase().contains(q) ||
+                        (b.ipSubnet ?? '').toLowerCase().contains(q);
+                  }).toList();
+                }
+
+                return Card(
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                  ),
+                  child: branches.isEmpty
+                      ? const Padding(
+                          padding: EdgeInsets.all(24),
+                          child: Center(child: Text('Không tìm thấy trụ sở phù hợp')),
+                        )
+                      : ListView.separated(
+                          shrinkWrap: true,
+                          physics: const NeverScrollableScrollPhysics(),
+                          itemCount: branches.length,
+                          separatorBuilder: (context, index) => const Divider(height: 1),
+                          itemBuilder: (context, index) {
+                            final b = branches[index];
+                            return Padding(
+                              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+                              child: Row(
+                                children: [
+                                  Container(
+                                    padding: const EdgeInsets.all(10),
+                                    decoration: BoxDecoration(
+                                      color: AppConstants.primaryBlue.withOpacity(0.1),
+                                      shape: BoxShape.circle,
+                                    ),
+                                    child: const Icon(Icons.location_city_rounded, color: AppConstants.primaryBlue, size: 20),
+                                  ),
+                                  const SizedBox(width: 14),
+                                  Expanded(
+                                    flex: 5,
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Row(
+                                          children: [
+                                            Text(b.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                            const SizedBox(width: 8),
+                                            Container(
+                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                              decoration: BoxDecoration(
+                                                color: AppConstants.primaryBlue.withOpacity(0.12),
+                                                borderRadius: BorderRadius.circular(4),
+                                              ),
+                                              child: Text(
+                                                b.code,
+                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primaryBlue),
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        const SizedBox(height: 3),
+                                        Text(
+                                          'Địa chỉ: ${b.address ?? "Chưa cập nhật"}  •  Subnet: ${b.ipSubnet ?? "N/A"}',
+                                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  Text(
+                                    '${b.memberCount} nhân sự  •  ${b.deviceCount} thiết bị',
+                                    style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppConstants.primaryBlue),
+                                  ),
+                                  const SizedBox(width: 16),
+                                  Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Tooltip(
+                                        message: 'Sửa trụ sở',
+                                        child: IconButton(
+                                          icon: const Icon(Icons.edit_outlined, size: 18),
+                                          onPressed: () => _showBranchDialog(context, branch: b),
+                                          splashRadius: 18,
+                                        ),
+                                      ),
+                                      Tooltip(
+                                        message: 'Xóa trụ sở',
+                                        child: IconButton(
+                                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
+                                          onPressed: () => _confirmDeleteBranch(context, b),
+                                          splashRadius: 18,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ],
+                              ),
+                            );
+                          },
+                        ),
                 );
               }
             },

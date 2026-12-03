@@ -20,6 +20,7 @@ class DevicesPage extends StatefulWidget {
 
 class _DevicesPageState extends State<DevicesPage> {
   String _searchQuery = '';
+  String _branchFilter = 'all';
   String _departmentFilter = 'all';
   String _typeFilter = 'all';
   String _statusFilter = 'all';
@@ -87,6 +88,7 @@ class _DevicesPageState extends State<DevicesPage> {
     // Đồng bộ danh sách người dùng và phòng ban mới nhất từ Server
     await Future.wait([
       api.getUsers(),
+      api.getBranches(),
       api.getDepartments(),
       api.getDevices(),
     ]);
@@ -114,6 +116,9 @@ class _DevicesPageState extends State<DevicesPage> {
       orElse: () => mock.users.first,
     );
     int selectedDept = initialUser.departmentId ?? (mock.departments.isNotEmpty ? mock.departments.first.departmentId : 1);
+    int? selectedBranch = mock.branches.any((b) => b.branchId == initialUser.branchId)
+        ? initialUser.branchId
+        : (mock.branches.isNotEmpty ? mock.branches.first.branchId : null);
 
     showDialog(
       context: context,
@@ -343,9 +348,29 @@ class _DevicesPageState extends State<DevicesPage> {
                               if (u.departmentId != null) {
                                 selectedDept = u.departmentId!;
                               }
+                              if (u.branchId != null && mock.branches.any((b) => b.branchId == u.branchId)) {
+                                selectedBranch = u.branchId;
+                              }
                             });
                           }
                         },
+                      ),
+                      const SizedBox(height: 14),
+
+                      const Text('Trụ sở lắp đặt:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<int?>(
+                        value: selectedBranch,
+                        isExpanded: true,
+                        decoration: const InputDecoration(isDense: true),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('Chưa gán trụ sở')),
+                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                                value: b.branchId,
+                                child: Text('${b.name} (${b.code})', overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedBranch = v),
                       ),
                     ],
                   ),
@@ -364,6 +389,7 @@ class _DevicesPageState extends State<DevicesPage> {
                       'rustdesk_id': vynexIdController.text.trim(),
                       'user_id': selectedUser,
                       'department_id': selectedDept,
+                      'branch_id': selectedBranch,
                       'device_type': selectedType,
                       'os_name': selectedOs,
                       'ip_address': ipController.text.trim(),
@@ -396,6 +422,7 @@ class _DevicesPageState extends State<DevicesPage> {
     final api = Provider.of<ApiService>(context, listen: false);
     await Future.wait([
       api.getUsers(),
+      api.getBranches(),
       api.getDepartments(),
     ]);
     if (!mounted) return;
@@ -407,6 +434,7 @@ class _DevicesPageState extends State<DevicesPage> {
     String selectedType = device.deviceType;
     String selectedOs = device.osName ?? 'Windows 11 Pro';
     int selectedDept = device.departmentId ?? (mock.departments.isNotEmpty ? mock.departments.first.departmentId : 1);
+    int? selectedBranch = mock.branches.any((b) => b.branchId == device.branchId) ? device.branchId : null;
     int selectedUser = device.userId ?? (mock.users.isNotEmpty ? mock.users.first.userId : 1);
 
     final initialPeer = (device.ipAddress != null ? _vpnIpToPeer(device.ipAddress!) : null) ?? '';
@@ -605,9 +633,29 @@ class _DevicesPageState extends State<DevicesPage> {
                               if (u.departmentId != null) {
                                 selectedDept = u.departmentId!;
                               }
+                              if (u.branchId != null && mock.branches.any((b) => b.branchId == u.branchId)) {
+                                selectedBranch = u.branchId;
+                              }
                             });
                           }
                         },
+                      ),
+                      const SizedBox(height: 14),
+
+                      const Text('Thuộc Trụ sở:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
+                      const SizedBox(height: 6),
+                      DropdownButtonFormField<int?>(
+                        value: selectedBranch,
+                        isExpanded: true,
+                        decoration: const InputDecoration(isDense: true),
+                        items: [
+                          const DropdownMenuItem<int?>(value: null, child: Text('Chưa gán trụ sở')),
+                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                                value: b.branchId,
+                                child: Text('${b.name} (${b.code})', overflow: TextOverflow.ellipsis),
+                              )),
+                        ],
+                        onChanged: (v) => setDialogState(() => selectedBranch = v),
                       ),
                     ],
                   ),
@@ -626,6 +674,7 @@ class _DevicesPageState extends State<DevicesPage> {
                       'rustdesk_id': vynexIdController.text.trim(),
                       'user_id': selectedUser,
                       'department_id': selectedDept,
+                      'branch_id': selectedBranch ?? 0,
                       'device_type': selectedType,
                       'os_name': selectedOs,
                       'ip_address': ipController.text.trim(),
@@ -702,6 +751,9 @@ class _DevicesPageState extends State<DevicesPage> {
     List<DeviceModel> devices = List.from(mock.devices);
 
     // Apply Filters
+    if (_branchFilter != 'all') {
+      devices = devices.where((d) => d.branchId.toString() == _branchFilter).toList();
+    }
     if (_departmentFilter != 'all') {
       devices = devices.where((d) => d.departmentId.toString() == _departmentFilter).toList();
     }
@@ -717,6 +769,7 @@ class _DevicesPageState extends State<DevicesPage> {
         return d.name.toLowerCase().contains(q) ||
             d.vynexId.toLowerCase().contains(q) ||
             (d.userName ?? '').toLowerCase().contains(q) ||
+            (d.branchName ?? '').toLowerCase().contains(q) ||
             (d.ipAddress ?? '').contains(q);
       }).toList();
     }
@@ -791,6 +844,26 @@ class _DevicesPageState extends State<DevicesPage> {
             hintText: 'Tìm theo tên máy, Vynex ID, IP, nhân viên...',
             onSearchChanged: (v) => setState(() => _searchQuery = v),
             filterActions: [
+              // Branch filter
+              DropdownButton<String>(
+                value: _branchFilter == 'all' ||
+                        mock.branches.any((b) => b.branchId.toString() == _branchFilter)
+                    ? _branchFilter
+                    : 'all',
+                underline: const SizedBox(),
+                dropdownColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+                items: [
+                  const DropdownMenuItem(value: 'all', child: Text('Tất cả trụ sở')),
+                  ...mock.branches.map(
+                    (b) => DropdownMenuItem(value: b.branchId.toString(), child: Text(b.name)),
+                  ),
+                ],
+                onChanged: (v) {
+                  if (v != null) setState(() => _branchFilter = v);
+                },
+              ),
+              const SizedBox(width: 8),
+
               // Dept filter
               DropdownButton<String>(
                 value: _departmentFilter,
@@ -928,7 +1001,7 @@ class _DevicesPageState extends State<DevicesPage> {
                         ),
                       ),
 
-                      // Department & User
+                      // Department, Branch & User
                       Expanded(
                         flex: 3,
                         child: Column(
@@ -940,8 +1013,9 @@ class _DevicesPageState extends State<DevicesPage> {
                             ),
                             const SizedBox(height: 2),
                             Text(
-                              'Người dùng: ${dev.userName ?? "Chung"}',
+                              '${dev.branchName ?? "Chưa gán trụ sở"}  •  ${dev.userName ?? "Chung"}',
                               style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                              overflow: TextOverflow.ellipsis,
                             ),
                           ],
                         ),

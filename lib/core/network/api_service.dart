@@ -7,6 +7,7 @@ import '../../services/mock_data_service.dart';
 import '../../models/user_model.dart';
 import '../../models/device_model.dart';
 import '../../models/department_model.dart';
+import '../../models/branch_model.dart';
 import '../../models/support_request_model.dart';
 import '../../models/permission_model.dart';
 import '../../models/remote_session_model.dart';
@@ -102,6 +103,7 @@ class ApiService extends ChangeNotifier {
 
           // Tải toàn bộ danh sách mới nhất từ DB
           await getUsers();
+          await getBranches();
           await getDepartments();
           await getDevices();
           await getPermissions();
@@ -193,6 +195,7 @@ class ApiService extends ChangeNotifier {
       email: data['email'],
       phone: data['phone'],
       departmentId: data['department_id'],
+      branchId: data['branch_id'],
     );
     MockDataService().users.add(newUser);
     notifyListeners();
@@ -235,6 +238,8 @@ class ApiService extends ChangeNotifier {
             : old.role,
         departmentId: data['department_id'] ?? old.departmentId,
         departmentName: data['department_name'] ?? old.departmentName,
+        branchId: data['branch_id'] ?? old.branchId,
+        branchName: data['branch_name'] ?? old.branchName,
         email: data['email'] ?? old.email,
         phone: data['phone'] ?? old.phone,
         status: data['status'] ?? old.status,
@@ -334,6 +339,7 @@ class ApiService extends ChangeNotifier {
       name: data['device_name'] ?? 'Thiết bị mới #$newId',
       userId: data['user_id'],
       departmentId: data['department_id'],
+      branchId: data['branch_id'],
       deviceType: data['device_type'] ?? 'desktop',
       ipAddress: data['ip_address'] ?? '10.13.13.${2 + newId}',
       status: 'online',
@@ -366,6 +372,7 @@ class ApiService extends ChangeNotifier {
         name: data['device_name'] ?? old.name,
         ipAddress: data['ip_address'] ?? old.ipAddress,
         departmentId: data['department_id'] ?? old.departmentId,
+        branchId: data['branch_id'] ?? old.branchId,
       );
       notifyListeners();
     }
@@ -693,6 +700,103 @@ class ApiService extends ChangeNotifier {
       debugPrint('[ApiService] getActivityLogs fallback: $e');
     }
     return MockDataService().activityLogs;
+  }
+
+  // --- BRANCHES (TRỤ SỞ) ---
+  Future<List<BranchModel>> getBranches() async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/branches');
+      final res = await http.get(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+      if (res.statusCode == 200) {
+        final json = jsonDecode(utf8.decode(res.bodyBytes));
+        final list = (json['data'] as List).map((e) => BranchModel.fromJson(e)).toList();
+        MockDataService().branches = list;
+        _isBackendConnected = true;
+        notifyListeners();
+        return list;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] getBranches fallback: $e');
+    }
+    return MockDataService().branches;
+  }
+
+  Future<bool> createBranch(Map<String, dynamic> data) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/branches');
+      final res = await http
+          .post(uri, headers: _buildHeaders(), body: jsonEncode(data))
+          .timeout(AppConstants.apiTimeout);
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        _isBackendConnected = true;
+        await getBranches();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] createBranch fallback: $e');
+    }
+    final newId = MockDataService().branches.isEmpty
+        ? 1
+        : MockDataService().branches.map((b) => b.branchId).reduce((a, b) => a > b ? a : b) + 1;
+    MockDataService().branches.add(BranchModel(
+      branchId: newId,
+      code: (data['code'] ?? 'BRANCH_$newId').toString().toUpperCase(),
+      name: data['name'] ?? 'Trụ sở #$newId',
+      address: data['address'],
+      ipSubnet: data['ip_subnet'],
+    ));
+    notifyListeners();
+    return true;
+  }
+
+  Future<bool> updateBranch(int id, Map<String, dynamic> data) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/branches/$id');
+      final res = await http
+          .put(uri, headers: _buildHeaders(), body: jsonEncode(data))
+          .timeout(AppConstants.apiTimeout);
+      if (res.statusCode == 200) {
+        _isBackendConnected = true;
+        await getBranches();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] updateBranch fallback: $e');
+    }
+    final idx = MockDataService().branches.indexWhere((b) => b.branchId == id);
+    if (idx != -1) {
+      final old = MockDataService().branches[idx];
+      MockDataService().branches[idx] = BranchModel(
+        branchId: old.branchId,
+        code: (data['code'] ?? old.code).toString().toUpperCase(),
+        name: data['name'] ?? old.name,
+        address: data['address'] ?? old.address,
+        ipSubnet: data['ip_subnet'] ?? old.ipSubnet,
+        memberCount: old.memberCount,
+        deviceCount: old.deviceCount,
+      );
+      notifyListeners();
+    }
+    return true;
+  }
+
+  Future<bool> deleteBranch(int id) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/branches/$id');
+      final res = await http.delete(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+      if (res.statusCode == 200) {
+        _isBackendConnected = true;
+        await getBranches();
+        await getUsers();
+        await getDevices();
+        return true;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] deleteBranch fallback: $e');
+    }
+    MockDataService().branches.removeWhere((b) => b.branchId == id);
+    notifyListeners();
+    return true;
   }
 
   // --- DEPARTMENTS ---

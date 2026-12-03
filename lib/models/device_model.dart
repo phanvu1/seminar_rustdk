@@ -6,6 +6,8 @@ class DeviceModel {
   final String? userName;
   final int? departmentId;
   final String? departmentName;
+  final int? branchId;
+  final String? branchName;
   final String deviceType; // desktop, laptop, server, other
   final String? ipAddress;
   final String? macAddress;
@@ -22,6 +24,8 @@ class DeviceModel {
     this.userName,
     this.departmentId,
     this.departmentName,
+    this.branchId,
+    this.branchName,
     this.deviceType = 'desktop',
     this.ipAddress,
     this.macAddress,
@@ -42,6 +46,8 @@ class DeviceModel {
       userName: json['user_name'] ?? json['full_name'],
       departmentId: json['department_id'] is int ? json['department_id'] : int.tryParse(json['department_id']?.toString() ?? ''),
       departmentName: json['department_name'],
+      branchId: json['branch_id'] is int ? json['branch_id'] : int.tryParse(json['branch_id']?.toString() ?? ''),
+      branchName: json['branch_name'],
       deviceType: json['device_type'] ?? 'desktop',
       ipAddress: json['ip_address'],
       macAddress: json['mac_address'],
@@ -59,6 +65,7 @@ class DeviceModel {
       'device_name': name,
       'user_id': userId,
       'department_id': departmentId,
+      'branch_id': branchId,
       'device_type': deviceType,
       'ip_address': ipAddress,
       'mac_address': macAddress,
@@ -72,6 +79,8 @@ class DeviceModel {
     String? ipAddress,
     int? departmentId,
     String? departmentName,
+    int? branchId,
+    String? branchName,
     DateTime? lastHeartbeat,
   }) {
     return DeviceModel(
@@ -82,6 +91,8 @@ class DeviceModel {
       userName: userName,
       departmentId: departmentId ?? this.departmentId,
       departmentName: departmentName ?? this.departmentName,
+      branchId: branchId ?? this.branchId,
+      branchName: branchName ?? this.branchName,
       deviceType: deviceType,
       ipAddress: ipAddress ?? this.ipAddress,
       macAddress: macAddress,

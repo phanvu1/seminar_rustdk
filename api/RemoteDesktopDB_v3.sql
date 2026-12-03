@@ -57,6 +57,7 @@ CREATE TABLE Departments (
 CREATE TABLE Users (
     user_id INT AUTO_INCREMENT PRIMARY KEY,
     department_id INT NULL,
+    branch_id INT NULL,
     username VARCHAR(50) NOT NULL,
     password_hash VARCHAR(255) NOT NULL,
     full_name VARCHAR(100) NOT NULL,
@@ -71,6 +72,7 @@ CREATE TABLE Users (
     deleted_at DATETIME NULL,
     CONSTRAINT UQ_Users_Username UNIQUE (username),
     CONSTRAINT FK_Users_Departments FOREIGN KEY (department_id) REFERENCES Departments(department_id),
+    CONSTRAINT FK_Users_Branches FOREIGN KEY (branch_id) REFERENCES Branches(branch_id),
     CONSTRAINT FK_Users_Roles FOREIGN KEY (role_id) REFERENCES Roles(role_id),
     CONSTRAINT CK_Users_Status CHECK (status IN ('active','inactive','locked'))
 ) ENGINE=InnoDB;
@@ -85,6 +87,7 @@ CREATE TABLE Devices (
     device_id INT AUTO_INCREMENT PRIMARY KEY,
     user_id INT NOT NULL,
     department_id INT NULL,
+    branch_id INT NULL,
     device_name VARCHAR(100) NOT NULL,
     rustdesk_id VARCHAR(100) NOT NULL,
     ip_address VARCHAR(45) NULL,
@@ -101,6 +104,7 @@ CREATE TABLE Devices (
     CONSTRAINT UQ_Devices_Rustdesk UNIQUE (rustdesk_id),
     CONSTRAINT FK_Devices_User FOREIGN KEY (user_id) REFERENCES Users(user_id),
     CONSTRAINT FK_Devices_Department FOREIGN KEY (department_id) REFERENCES Departments(department_id),
+    CONSTRAINT FK_Devices_Branch FOREIGN KEY (branch_id) REFERENCES Branches(branch_id),
     CONSTRAINT CK_Devices_Type CHECK (device_type IN ('desktop','laptop','server','other')),
     CONSTRAINT CK_Devices_Status CHECK (status IN ('online','offline','disabled'))
 ) ENGINE=InnoDB;
