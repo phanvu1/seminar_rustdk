@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
 import '../constants.dart';
+import '../../shared/utils/platform_helper.dart';
 import '../../services/mock_data_service.dart';
 import '../../models/user_model.dart';
 import '../../models/device_model.dart';
@@ -17,21 +18,165 @@ import '../../models/activity_log_model.dart';
 class ApiService extends ChangeNotifier {
   static final ApiService _instance = ApiService._internal();
   factory ApiService() => _instance;
-  ApiService._internal();
+  ApiService._internal() {
+    if (kIsWeb && Uri.base.host.isNotEmpty) {
+      _baseUrl = 'http://${Uri.base.host}:8000';
+    }
+  }
 
   String _baseUrl = AppConstants.defaultApiBaseUrl;
   String? _jwtToken = 'jwt-token-demo';
   bool _isBackendConnected = false;
+  bool _hasCustomServer = false;
   String _lastError = '';
+  Map<String, dynamic>? _lastClientConfig;
 
   String get baseUrl => _baseUrl;
   String? get jwtToken => _jwtToken;
   bool get isBackendConnected => _isBackendConnected;
+  bool get hasCustomServer => _hasCustomServer;
   String get lastError => _lastError;
+  Map<String, dynamic>? get lastClientConfig => _lastClientConfig;
 
-  void setBaseUrl(String url) {
-    _baseUrl = url.replaceAll(RegExp(r'/+$'), '');
+  String normalizeServerUrl(String raw) {
+    var u = raw.trim();
+    if (u.isEmpty) return _baseUrl;
+    if (!u.startsWith('http://') && !u.startsWith('https://')) {
+      u = 'http://$u';
+    }
+    return u.replaceAll(RegExp(r'/+$'), '');
+  }
+
+  List<String> _candidateUrls() {
+    if (_hasCustomServer) return <String>[_baseUrl];
+    return <String>[
+      _baseUrl,
+      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
+      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
+    ];
+  }
+
+  Future<void> loadSavedConfig() async {
+    final cfg = await loadSavedApiConfig();
+    if (cfg != null) {
+      final savedUrl = cfg['api_base_url']?.toString().trim() ?? '';
+      if (savedUrl.isNotEmpty) {
+        _baseUrl = normalizeServerUrl(savedUrl);
+        _hasCustomServer = cfg['custom_server_mode'] == true;
+        if (cfg['client_config'] is Map) {
+          _lastClientConfig = Map<String, dynamic>.from(cfg['client_config'] as Map);
+        }
+        notifyListeners();
+      }
+    }
+  }
+
+  void setBaseUrl(String url, {bool isCustom = true}) {
+    _baseUrl = normalizeServerUrl(url);
+    _hasCustomServer = isCustom;
     notifyListeners();
+  }
+
+  Future<void> saveCustomBaseUrl(
+    String url, {
+    bool isCustom = true,
+    Map<String, dynamic>? clientConfig,
+  }) async {
+    _baseUrl = normalizeServerUrl(url);
+    _hasCustomServer = isCustom;
+    if (clientConfig != null) {
+      _lastClientConfig = clientConfig;
+    }
+    await saveSavedApiConfig({
+      'api_base_url': _baseUrl,
+      'custom_server_mode': _hasCustomServer,
+      if (_lastClientConfig != null) 'client_config': _lastClientConfig,
+    });
+    notifyListeners();
+  }
+
+  Future<void> resetToDefaultServer() async {
+    _hasCustomServer = false;
+    _lastClientConfig = null;
+    _baseUrl = (kIsWeb && Uri.base.host.isNotEmpty)
+        ? 'http://${Uri.base.host}:8000'
+        : AppConstants.defaultApiBaseUrl;
+    await clearSavedApiConfig();
+    notifyListeners();
+  }
+
+  Future<Map<String, dynamic>> testServerConnection(String rawUrl) async {
+    final url = normalizeServerUrl(rawUrl);
+    try {
+      final res = await http.get(Uri.parse('$url/')).timeout(const Duration(seconds: 4));
+      return {
+        'ok': res.statusCode == 200,
+        'url': url,
+        'status': res.statusCode,
+        'error': res.statusCode == 200 ? '' : 'HTTP ${res.statusCode}',
+      };
+    } catch (e) {
+      return {
+        'ok': false,
+        'url': url,
+        'status': 0,
+        'error': e.toString(),
+      };
+    }
+  }
+
+  Future<Map<String, dynamic>?> fetchClientConfig(String rawUrl) async {
+    final url = normalizeServerUrl(rawUrl);
+    try {
+      final res = await http
+          .get(Uri.parse('$url/api/client-config'), headers: _buildHeaders())
+          .timeout(const Duration(seconds: 4));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(res.body);
+        if (decoded is Map<String, dynamic>) {
+          return decoded;
+        }
+      }
+    } catch (e) {
+      debugPrint('[ApiService] fetchClientConfig error on $url: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>> configureAndSyncServer(
+    String rawUrl, {
+    bool isCustom = true,
+  }) async {
+    final testRes = await testServerConnection(rawUrl);
+    final url = testRes['url'] as String;
+    if (testRes['ok'] != true) {
+      return {
+        'ok': false,
+        'url': url,
+        'error': 'Không kết nối được tới $url (${testRes['error']})',
+      };
+    }
+
+    final clientCfg = await fetchClientConfig(url);
+    await saveCustomBaseUrl(url, isCustom: isCustom, clientConfig: clientCfg);
+    await checkHealth();
+
+    Map<String, dynamic>? syncRes;
+    if (clientCfg != null && !kIsWeb) {
+      syncRes = await syncClientTomlConfig(
+        idServer: (clientCfg['id_server'] ?? '').toString(),
+        relayServer: (clientCfg['relay_server'] ?? '').toString(),
+        apiServer: (clientCfg['api_server'] ?? url).toString(),
+        key: (clientCfg['key'] ?? '').toString(),
+      );
+    }
+
+    return {
+      'ok': true,
+      'url': url,
+      'client_config': clientCfg,
+      'client_sync': syncRes,
+    };
   }
 
   void setJwtToken(String? token) {
@@ -50,11 +195,7 @@ class ApiService extends ChangeNotifier {
 
   // --- HEALTH CHECK ---
   Future<bool> checkHealth() async {
-    final urlsToTry = <String>[
-      _baseUrl,
-      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
-      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
-    ];
+    final urlsToTry = _candidateUrls();
 
     for (final url in urlsToTry) {
       try {
@@ -82,11 +223,7 @@ class ApiService extends ChangeNotifier {
     final cleanU = username.trim().toLowerCase();
     final cleanP = password.trim();
 
-    final urlsToTry = <String>[
-      _baseUrl,
-      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
-      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
-    ];
+    final urlsToTry = _candidateUrls();
 
     for (final url in urlsToTry) {
       try {
@@ -203,11 +340,7 @@ class ApiService extends ChangeNotifier {
   }
 
   Future<bool> updateUser(int id, Map<String, dynamic> data) async {
-    final urlsToTry = <String>[
-      _baseUrl,
-      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
-      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
-    ];
+    final urlsToTry = _candidateUrls();
 
     for (final url in urlsToTry) {
       try {
@@ -254,11 +387,7 @@ class ApiService extends ChangeNotifier {
     final cleanP = newPassword.trim();
     if (cleanP.isEmpty) return false;
 
-    final urlsToTry = <String>[
-      _baseUrl,
-      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
-      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
-    ];
+    final urlsToTry = _candidateUrls();
 
     for (final url in urlsToTry) {
       try {
@@ -349,6 +478,42 @@ class ApiService extends ChangeNotifier {
     MockDataService().devices.add(dev);
     notifyListeners();
     return true;
+  }
+
+  Future<Map<String, dynamic>?> createDeviceWithVpn(Map<String, dynamic> data) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/devices');
+      final res = await http
+          .post(uri, headers: _buildHeaders(), body: jsonEncode(data))
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200 || res.statusCode == 201) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        _isBackendConnected = true;
+        await getDevices();
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] createDeviceWithVpn error: $e');
+    }
+    return null;
+  }
+
+  Future<Map<String, dynamic>?> provisionDeviceVpn(int deviceId) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/devices/$deviceId/provision-vpn');
+      final res = await http
+          .post(uri, headers: _buildHeaders())
+          .timeout(const Duration(seconds: 10));
+      if (res.statusCode == 200) {
+        final decoded = jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        _isBackendConnected = true;
+        await getDevices();
+        return decoded;
+      }
+    } catch (e) {
+      debugPrint('[ApiService] provisionDeviceVpn error: $e');
+    }
+    return null;
   }
 
   Future<bool> updateDevice(int id, Map<String, dynamic> data) async {
@@ -614,11 +779,7 @@ class ApiService extends ChangeNotifier {
     required int deviceId,
     String? reason,
   }) async {
-    final urlsToTry = <String>[
-      _baseUrl,
-      if (_baseUrl != AppConstants.publicApiBaseUrl) AppConstants.publicApiBaseUrl,
-      if (_baseUrl != AppConstants.vpnApiBaseUrl) AppConstants.vpnApiBaseUrl,
-    ];
+    final urlsToTry = _candidateUrls();
 
     final body = {
       'notification_id': notificationId,
@@ -986,16 +1147,61 @@ class ApiService extends ChangeNotifier {
 
   // --- SYSTEM PERFORMANCE & MONITORING ---
   Future<bool> checkPermission({required int userId, int deviceId = 0, String rustdeskId = ''}) async {
+    final res = await checkPermissionWithCredential(
+      userId: userId,
+      deviceId: deviceId,
+      rustdeskId: rustdeskId,
+    );
+    return res['allowed'] == true;
+  }
+
+  Future<Map<String, dynamic>> checkPermissionWithCredential({
+    required int userId,
+    int deviceId = 0,
+    String rustdeskId = '',
+  }) async {
     try {
       final cleanRid = rustdeskId.replaceAll(' ', '');
       final uri = Uri.parse('$_baseUrl/api/permissions/check?user_id=$userId&device_id=$deviceId&rustdesk_id=$cleanRid');
       final res = await http.get(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
       if (res.statusCode == 200) {
-        final data = jsonDecode(utf8.decode(res.bodyBytes));
-        return data['allowed'] == true;
+        return jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
       }
     } catch (_) {}
-    return false;
+    return {'allowed': false, 'has_saved_password': false, 'saved_password': null};
+  }
+
+  Future<bool> saveDeviceCredential({
+    required int userId,
+    required int deviceId,
+    required String password,
+  }) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/devices/$deviceId/credential');
+      final res = await http
+          .post(
+            uri,
+            headers: _buildHeaders(),
+            body: jsonEncode({'user_id': userId, 'password': password}),
+          )
+          .timeout(AppConstants.apiTimeout);
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
+  }
+
+  Future<bool> deleteDeviceCredential({
+    required int userId,
+    required int deviceId,
+  }) async {
+    try {
+      final uri = Uri.parse('$_baseUrl/api/devices/$deviceId/credential?user_id=$userId');
+      final res = await http.delete(uri, headers: _buildHeaders()).timeout(AppConstants.apiTimeout);
+      return res.statusCode == 200;
+    } catch (_) {
+      return false;
+    }
   }
 
   Future<void> endAutoSession({int itUserId = 0, int deviceId = 0, String rustdeskId = ''}) async {

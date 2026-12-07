@@ -4,6 +4,10 @@ import hashlib
 import hmac
 import json
 import os
+import re
+import subprocess
+import tempfile
+import threading
 import time
 from typing import Optional, List
 from fastapi import FastAPI, Depends, HTTPException, Header, Request, status
@@ -38,6 +42,33 @@ def _ensure_branch_columns():
                 ).scalar()
                 if not exists:
                     conn.execute(text(f"ALTER TABLE {tbl} ADD COLUMN branch_id INT NULL"))
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS VpnPeers (
+                    peer_id INT AUTO_INCREMENT PRIMARY KEY,
+                    device_id INT NULL UNIQUE,
+                    peer_name VARCHAR(64) NOT NULL,
+                    ip_address VARCHAR(45) NOT NULL UNIQUE,
+                    public_key VARCHAR(64) NOT NULL UNIQUE,
+                    preshared_key VARCHAR(64) NULL,
+                    status VARCHAR(20) NOT NULL DEFAULT 'active',
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    revoked_at DATETIME NULL,
+                    CONSTRAINT FK_VpnPeers_Device FOREIGN KEY (device_id) REFERENCES Devices(device_id) ON DELETE SET NULL
+                ) ENGINE=InnoDB
+            """))
+            conn.execute(text("""
+                CREATE TABLE IF NOT EXISTS TrustedCredentials (
+                    credential_id INT AUTO_INCREMENT PRIMARY KEY,
+                    it_user_id INT NOT NULL,
+                    device_id INT NOT NULL,
+                    encrypted_password TEXT NOT NULL,
+                    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+                    updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+                    UNIQUE KEY UQ_TrustedCred_IT_Device (it_user_id, device_id),
+                    CONSTRAINT FK_TrustedCred_User FOREIGN KEY (it_user_id) REFERENCES Users(user_id) ON DELETE CASCADE,
+                    CONSTRAINT FK_TrustedCred_Device FOREIGN KEY (device_id) REFERENCES Devices(device_id) ON DELETE CASCADE
+                ) ENGINE=InnoDB
+            """))
     except Exception:
         pass
 
@@ -254,6 +285,11 @@ class DeviceCreate(BaseModel):
     branch_id: Optional[int] = None
     device_type: Optional[str] = "desktop"
     os_name: Optional[str] = "Windows 11 Pro"
+    auto_provision_vpn: Optional[bool] = False
+
+class TrustedCredentialSave(BaseModel):
+    user_id: int
+    password: str
 
 class SupportRequestCreate(BaseModel):
     employee_id: Optional[int] = None
@@ -347,8 +383,10 @@ def root(db: Session = Depends(get_db)):
 
 # Danh sách IP VPN được phép đăng nhập tài khoản Admin (Admin Peer Binding):
 # - 10.13.0.3: Máy Admin chính (peer1.conf)
-# - 10.13.0.22: Máy Admin dự phòng demo (peer20.conf)
-ALLOWED_ADMIN_IPS = {"10.13.0.3", "10.13.0.22"}
+# Admin Peer/IP Binding (chỉ 2 máy Admin cố định được đăng nhập tài khoản Admin):
+# - 10.13.13.2: Máy Admin chính (peer1)
+# - 10.13.13.3: Máy Admin dự phòng (peer2)
+ALLOWED_ADMIN_IPS = {"10.13.13.2", "10.13.13.3"}
 
 @app.post("/api/auth/login")
 def login(req: LoginRequest, request: Request, db: Session = Depends(get_db)):
@@ -790,7 +828,179 @@ def delete_department(id: int, db: Session = Depends(get_db)):
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
 
-# --- NHÓM 4: QUẢN LÝ THIẾT BỊ (DEVICE) ---
+# --- NHÓM 4: QUẢN LÝ THIẾT BỊ (DEVICE) & CẤP PHÁT PEER VPN ĐỘNG (IPAM) ---
+
+WG_CONFIG_DIR = os.getenv("WG_CONFIG_DIR", "/wg-config")
+WG_CONF_PATH = os.path.join(WG_CONFIG_DIR, "wg_confs", "wg0.conf")
+WG_ENDPOINT = os.getenv("WG_ENDPOINT", "34.87.182.49:51820")
+WG_ALLOWED_SUBNET = os.getenv("WG_ALLOWED_SUBNET", "10.13.0.0/16")
+RESERVED_VPN_IPS = {"10.13.13.1", "10.13.13.2", "10.13.13.3"}
+_WG_LOCK = threading.Lock()
+
+
+def _wg_run(cmd: list[str], input_text: Optional[str] = None) -> str:
+    res = subprocess.run(
+        cmd,
+        input=input_text,
+        text=True,
+        capture_output=True,
+        timeout=10,
+    )
+    if res.returncode != 0:
+        raise RuntimeError(res.stderr.strip() or f"Command failed: {' '.join(cmd)}")
+    return res.stdout.strip()
+
+
+def _get_wg0_used_ips_and_server_pub() -> tuple[set[str], str]:
+    used_ips: set[str] = set()
+    server_pub = ""
+    if not os.path.exists(WG_CONF_PATH):
+        return used_ips, server_pub
+
+    with open(WG_CONF_PATH, "r", encoding="utf-8") as f:
+        content = f.read()
+
+    m_priv = re.search(r"(?m)^PrivateKey\s*=\s*([^\s]+)", content)
+    if m_priv:
+        server_pub = _wg_run(["wg", "pubkey"], input_text=m_priv.group(1) + "\n")
+
+    for m_ip in re.finditer(r"(?m)^AllowedIPs\s*=\s*([^\s]+)", content):
+        for part in m_ip.group(1).split(","):
+            ip_only = part.strip().split("/")[0]
+            if ip_only:
+                used_ips.add(ip_only)
+    return used_ips, server_pub
+
+
+def _allocate_next_vpn_ip(db: Session, extra_used: Optional[set[str]] = None) -> str:
+    used = set(RESERVED_VPN_IPS)
+    if extra_used:
+        used.update(extra_used)
+
+    for r in db.execute(text("SELECT ip_address FROM VpnPeers")).fetchall():
+        if r[0]:
+            used.add(str(r[0]).split("/")[0].strip())
+
+    for r in db.execute(text("SELECT ip_address FROM Devices WHERE deleted_at IS NULL AND ip_address IS NOT NULL")).fetchall():
+        if r[0]:
+            used.add(str(r[0]).split("/")[0].strip())
+
+    for oct3 in range(13, 255):
+        for oct4 in range(2, 255):
+            candidate = f"10.13.{oct3}.{oct4}"
+            if candidate not in used:
+                return candidate
+    raise RuntimeError("Đã hết dải IP VPN 10.13.0.0/16")
+
+
+def _remove_peer_from_wg0(pub_key: str):
+    if not pub_key:
+        return
+    try:
+        _wg_run(["wg", "set", "wg0", "peer", pub_key, "remove"])
+    except Exception:
+        pass
+    if os.path.exists(WG_CONF_PATH):
+        with open(WG_CONF_PATH, "r", encoding="utf-8") as f:
+            content = f.read()
+        blocks = content.split("\n[Peer]")
+        kept = [blocks[0]]
+        for b in blocks[1:]:
+            if pub_key not in b:
+                kept.append(b)
+        new_content = "\n[Peer]".join(kept).rstrip() + "\n"
+        with open(WG_CONF_PATH, "w", encoding="utf-8") as f:
+            f.write(new_content)
+
+
+def _provision_vpn_peer_for_device(db: Session, device_id: int, device_name: str) -> dict:
+    with _WG_LOCK:
+        wg_used, server_pub = _get_wg0_used_ips_and_server_pub()
+        if not server_pub:
+            raise HTTPException(status_code=500, detail=f"Không tìm thấy cấu hình server WireGuard tại {WG_CONF_PATH}")
+
+        # Nếu thiết bị đã từng có peer trước đó, gỡ peer cũ khỏi wg0 & giữ hoặc cấp mới
+        existing = db.execute(
+            text("SELECT peer_id, ip_address, public_key FROM VpnPeers WHERE device_id = :did"),
+            {"did": device_id},
+        ).fetchone()
+        if existing:
+            old_ip = existing[1]
+            old_pub = existing[2]
+            _remove_peer_from_wg0(old_pub)
+            db.execute(text("DELETE FROM VpnPeers WHERE peer_id = :pid"), {"pid": existing[0]})
+            next_ip = old_ip
+        else:
+            next_ip = _allocate_next_vpn_ip(db, extra_used=wg_used)
+
+        priv_key = _wg_run(["wg", "genkey"])
+        pub_key = _wg_run(["wg", "pubkey"], input_text=priv_key + "\n")
+        psk = _wg_run(["wg", "genpsk"])
+
+        safe_name = re.sub(r"[^a-zA-Z0-9_-]+", "_", device_name.strip())[:32] or f"dev_{device_id}"
+        peer_label = f"dev_{device_id}_{safe_name}"
+
+        # Nạp nóng vào wg0 (0 giây gián đoạn)
+        psk_file = None
+        try:
+            with tempfile.NamedTemporaryFile("w", delete=False, encoding="utf-8") as tf:
+                tf.write(psk + "\n")
+                psk_file = tf.name
+            _wg_run([
+                "wg", "set", "wg0",
+                "peer", pub_key,
+                "preshared-key", psk_file,
+                "allowed-ips", f"{next_ip}/32",
+            ])
+        finally:
+            if psk_file and os.path.exists(psk_file):
+                os.remove(psk_file)
+
+        # Lưu bền vào wg0.conf
+        with open(WG_CONF_PATH, "a", encoding="utf-8") as f:
+            f.write(
+                f"\n[Peer]\n# {peer_label}\n"
+                f"PublicKey = {pub_key}\n"
+                f"PresharedKey = {psk}\n"
+                f"AllowedIPs = {next_ip}/32\n"
+            )
+
+        # Lưu DB (UNIQUE ip_address + public_key)
+        db.execute(text("""
+            INSERT INTO VpnPeers (device_id, peer_name, ip_address, public_key, preshared_key, status)
+            VALUES (:did, :pname, :ip, :pub, :psk, 'active')
+        """), {
+            "did": device_id,
+            "pname": peer_label,
+            "ip": next_ip,
+            "pub": pub_key,
+            "psk": psk,
+        })
+        db.execute(
+            text("UPDATE Devices SET ip_address = :ip, updated_at = CURRENT_TIMESTAMP WHERE device_id = :did"),
+            {"ip": next_ip, "did": device_id},
+        )
+        db.commit()
+
+        conf_content = (
+            f"[Interface]\n"
+            f"Address = {next_ip}/16\n"
+            f"PrivateKey = {priv_key}\n\n"
+            f"[Peer]\n"
+            f"PublicKey = {server_pub}\n"
+            f"PresharedKey = {psk}\n"
+            f"Endpoint = {WG_ENDPOINT}\n"
+            f"AllowedIPs = {WG_ALLOWED_SUBNET}\n"
+            f"PersistentKeepalive = 25\n"
+        )
+        return {
+            "device_id": device_id,
+            "peer_name": peer_label,
+            "ip_address": next_ip,
+            "public_key": pub_key,
+            "filename": f"vynex_{safe_name}.conf",
+            "conf_content": conf_content,
+        }
 
 @app.get("/api/devices")
 def get_devices(db: Session = Depends(get_db)):
@@ -844,23 +1054,36 @@ def create_device(req: DeviceCreate, db: Session = Depends(get_db)):
                 WHERE device_id = :did
             """), {
                 "did": dev_id, "uid": req.user_id, "dname": req.device_name,
-                "rid": clean_rid, "ip": req.ip_address, "dept": req.department_id, "branch": branch_val,
+                "rid": clean_rid, "ip": None if req.auto_provision_vpn else req.ip_address,
+                "dept": req.department_id, "branch": branch_val,
                 "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
             })
             db.commit()
-            return {"message": f"Cập nhật và kích hoạt thiết bị '{req.device_name}' (ID: {clean_rid}) thành công"}
+            vpn_peer = _provision_vpn_peer_for_device(db, dev_id, req.device_name) if req.auto_provision_vpn else None
+            return {
+                "message": f"Cập nhật và kích hoạt thiết bị '{req.device_name}' (ID: {clean_rid}) thành công",
+                "device_id": dev_id,
+                "vpn_peer": vpn_peer,
+            }
 
         query = text("""
             INSERT INTO Devices (user_id, device_name, rustdesk_id, ip_address, department_id, branch_id, device_type, os_name, status, last_online)
             VALUES (:uid, :dname, :rid, :ip, :dept, :branch, :dtype, :os, 'online', CURRENT_TIMESTAMP)
         """)
-        db.execute(query, {
+        res = db.execute(query, {
             "uid": req.user_id, "dname": req.device_name, "rid": clean_rid,
-            "ip": req.ip_address, "dept": req.department_id, "branch": branch_val,
+            "ip": None if req.auto_provision_vpn else req.ip_address,
+            "dept": req.department_id, "branch": branch_val,
             "dtype": req.device_type, "os": req.os_name or "Windows 11 Pro"
         })
         db.commit()
-        return {"message": f"Thêm thiết bị '{req.device_name}' (ID: {clean_rid}) thành công"}
+        dev_id = res.lastrowid
+        vpn_peer = _provision_vpn_peer_for_device(db, dev_id, req.device_name) if (req.auto_provision_vpn and dev_id) else None
+        return {
+            "message": f"Thêm thiết bị '{req.device_name}' (ID: {clean_rid}) thành công",
+            "device_id": dev_id,
+            "vpn_peer": vpn_peer,
+        }
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
@@ -891,6 +1114,16 @@ def update_device(id: int, req: DeviceCreate, db: Session = Depends(get_db)):
 @app.delete("/api/devices/{id}")
 def delete_device(id: int, db: Session = Depends(get_db)):
     try:
+        # Thu hồi Peer WireGuard động nếu thiết bị được cấp từ IPAM
+        peer_row = db.execute(
+            text("SELECT peer_id, public_key FROM VpnPeers WHERE device_id = :id"),
+            {"id": id},
+        ).fetchone()
+        if peer_row:
+            with _WG_LOCK:
+                _remove_peer_from_wg0(peer_row[1])
+            db.execute(text("DELETE FROM VpnPeers WHERE peer_id = :pid"), {"pid": peer_row[0]})
+
         # Xóa các liên kết tham chiếu an toàn trước để không vi phạm FK
         db.execute(text("DELETE FROM Permissions WHERE device_id = :id"), {"id": id})
         db.execute(text("DELETE FROM ConnectionRequests WHERE source_device_id = :id OR target_device_id = :id"), {"id": id})
@@ -899,10 +1132,37 @@ def delete_device(id: int, db: Session = Depends(get_db)):
         db.execute(text("UPDATE ActivityLogs SET device_id = NULL WHERE device_id = :id"), {"id": id})
         db.execute(text("DELETE FROM Devices WHERE device_id = :id"), {"id": id})
         db.commit()
-        return {"message": f"Đã xóa thiết bị ID {id} thành công"}
+        return {"message": f"Đã xóa thiết bị ID {id} và thu hồi Peer VPN thành công"}
     except Exception as e:
         db.rollback()
         raise HTTPException(status_code=400, detail=str(e))
+
+
+@app.post("/api/devices/{id}/provision-vpn")
+def provision_device_vpn(id: int, current_user: dict = Depends(require_admin), db: Session = Depends(get_db)):
+    """Cấp phát (hoặc cấp lại) Peer WireGuard động cho thiết bị và nạp nóng vào wg0."""
+    dev = db.execute(
+        text("SELECT device_id, device_name FROM Devices WHERE device_id = :id AND deleted_at IS NULL"),
+        {"id": id},
+    ).fetchone()
+    if not dev:
+        raise HTTPException(status_code=404, detail="Không tìm thấy thiết bị")
+    return _provision_vpn_peer_for_device(db, dev[0], dev[1])
+
+
+@app.get("/api/vpn/peers")
+def list_vpn_peers(current_user: dict = Depends(require_it_or_admin), db: Session = Depends(get_db)):
+    """Danh sách các Peer WireGuard đã cấp phát qua IPAM."""
+    rows = db.execute(text("""
+        SELECT vp.peer_id, vp.device_id, d.device_name, vp.peer_name, vp.ip_address, vp.public_key, vp.status, vp.created_at
+        FROM VpnPeers vp
+        LEFT JOIN Devices d ON vp.device_id = d.device_id
+        ORDER BY vp.peer_id ASC
+    """)).fetchall()
+    return {"data": [{
+        "peer_id": r[0], "device_id": r[1], "device_name": r[2], "peer_name": r[3],
+        "ip_address": r[4], "public_key": r[5], "status": r[6], "created_at": str(r[7])
+    } for r in rows]}
 
 # --- NHÓM 5: YÊU CẦU HỖ TRỢ (TICKETS - SỬA LỖI REQUEST-01 -> 11) ---
 
@@ -1339,6 +1599,99 @@ def _auto_track_session(db: Session, it_uid: int, target_device_id: int):
         db.rollback()
 
 
+CREDENTIAL_SECRET = os.getenv("CREDENTIAL_SECRET", JWT_SECRET).encode("utf-8")
+
+
+def _keystream(secret: bytes, nonce: bytes, length: int) -> bytes:
+    out = bytearray()
+    counter = 0
+    while len(out) < length:
+        block = hashlib.sha256(secret + nonce + counter.to_bytes(4, "big")).digest()
+        out.extend(block)
+        counter += 1
+    return bytes(out[:length])
+
+
+def _encrypt_device_password(plain: str) -> str:
+    raw = plain.encode("utf-8")
+    nonce = os.urandom(16)
+    ks = _keystream(CREDENTIAL_SECRET, nonce, len(raw))
+    cipher = bytes(a ^ b for a, b in zip(raw, ks))
+    mac = hmac.new(CREDENTIAL_SECRET, nonce + cipher, hashlib.sha256).digest()
+    return base64.urlsafe_b64encode(nonce + mac + cipher).decode("ascii")
+
+
+def _decrypt_device_password(token: str) -> Optional[str]:
+    try:
+        blob = base64.urlsafe_b64decode(token.encode("ascii"))
+        if len(blob) < 48:
+            return None
+        nonce, mac, cipher = blob[:16], blob[16:48], blob[48:]
+        expected = hmac.new(CREDENTIAL_SECRET, nonce + cipher, hashlib.sha256).digest()
+        if not hmac.compare_digest(mac, expected):
+            return None
+        ks = _keystream(CREDENTIAL_SECRET, nonce, len(cipher))
+        plain = bytes(a ^ b for a, b in zip(cipher, ks))
+        return plain.decode("utf-8")
+    except Exception:
+        return None
+
+
+def _get_saved_device_password(db: Session, it_uid: int, device_id: int) -> Optional[str]:
+    if not it_uid or not device_id:
+        return None
+    row = db.execute(
+        text("SELECT encrypted_password FROM TrustedCredentials WHERE it_user_id = :uid AND device_id = :did"),
+        {"uid": it_uid, "did": device_id},
+    ).fetchone()
+    if not row or not row[0]:
+        return None
+    return _decrypt_device_password(row[0])
+
+
+@app.get("/api/devices/{id}/credential-status")
+def get_device_credential_status(id: int, user_id: int = 0, db: Session = Depends(get_db)):
+    row = db.execute(
+        text("SELECT credential_id FROM TrustedCredentials WHERE it_user_id = :uid AND device_id = :did"),
+        {"uid": user_id, "did": id},
+    ).fetchone()
+    return {"has_credential": row is not None}
+
+
+@app.post("/api/devices/{id}/credential")
+def save_device_credential(id: int, req: TrustedCredentialSave, db: Session = Depends(get_db)):
+    """Lưu mật khẩu máy đích đã mã hóa theo cặp (IT, Thiết bị) cho cơ chế TOFU."""
+    if not req.password or not req.password.strip():
+        raise HTTPException(status_code=400, detail="Mật khẩu không được để trống")
+    enc = _encrypt_device_password(req.password.strip())
+    existing = db.execute(
+        text("SELECT credential_id FROM TrustedCredentials WHERE it_user_id = :uid AND device_id = :did"),
+        {"uid": req.user_id, "did": id},
+    ).fetchone()
+    if existing:
+        db.execute(
+            text("UPDATE TrustedCredentials SET encrypted_password = :enc, updated_at = CURRENT_TIMESTAMP WHERE credential_id = :cid"),
+            {"enc": enc, "cid": existing[0]},
+        )
+    else:
+        db.execute(
+            text("INSERT INTO TrustedCredentials (it_user_id, device_id, encrypted_password) VALUES (:uid, :did, :enc)"),
+            {"uid": req.user_id, "did": id, "enc": enc},
+        )
+    db.commit()
+    return {"message": "Đã mã hóa và ghi nhớ thông tin xác thực máy đích cho các lần kết nối sau"}
+
+
+@app.delete("/api/devices/{id}/credential")
+def delete_device_credential(id: int, user_id: int = 0, db: Session = Depends(get_db)):
+    db.execute(
+        text("DELETE FROM TrustedCredentials WHERE it_user_id = :uid AND device_id = :did"),
+        {"uid": user_id, "did": id},
+    )
+    db.commit()
+    return {"message": "Đã xóa mật khẩu đã lưu của thiết bị"}
+
+
 @app.get("/api/permissions/check")
 @app.get("/api/permissions/verify")
 @app.get("/api/permissions/verify-access")
@@ -1370,15 +1723,20 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
                 "allowed": False,
                 "permission_type": None,
                 "expires_at": None,
+                "has_saved_password": False,
+                "saved_password": None,
                 "reason": "CHÍNH SÁCH BẢO MẬT: Máy tính Quản trị viên (Admin) được bảo vệ tối cao (Unidirectional Guard). Không một máy tính hoặc tài khoản nào khác được phép điều khiển máy của Admin!"
             }
 
     # 2. Nếu là Admin (user_id = 1) -> Cho phép toàn quyền
     if eff_user_id == 1:
         _auto_track_session(db, 1, target_device_id)
+        saved_pwd = _get_saved_device_password(db, 1, target_device_id)
         return {
             "allowed": True,
             "permission_type": "full",
+            "has_saved_password": saved_pwd is not None,
+            "saved_password": saved_pwd,
             "reason": "Admin có toàn quyền quản trị hệ thống"
         }
 
@@ -1394,10 +1752,13 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
         perm_row = db.execute(query, {"uid": eff_user_id, "did": target_device_id}).fetchone()
         if perm_row:
             _auto_track_session(db, eff_user_id, target_device_id)
+            saved_pwd = _get_saved_device_password(db, eff_user_id, target_device_id)
             return {
                 "allowed": True,
                 "permission_type": perm_row[1] or "control",
                 "expires_at": str(perm_row[2]) if perm_row[2] else None,
+                "has_saved_password": saved_pwd is not None,
+                "saved_password": saved_pwd,
                 "reason": f"Đã được cấp quyền hợp lệ (Permission #{perm_row[0]})"
             }
 
@@ -1406,6 +1767,8 @@ def check_permission(user_id: int = 0, rustdesk_id: str = "", device_id: int = 0
         "allowed": False,
         "permission_type": None,
         "expires_at": None,
+        "has_saved_password": False,
+        "saved_password": None,
         "reason": f"IT (User #{eff_user_id}) chưa được Admin cấp quyền điều khiển thiết bị #{target_device_id or rustdesk_id}."
     }
 

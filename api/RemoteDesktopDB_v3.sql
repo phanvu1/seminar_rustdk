@@ -109,6 +109,33 @@ CREATE TABLE Devices (
     CONSTRAINT CK_Devices_Status CHECK (status IN ('online','offline','disabled'))
 ) ENGINE=InnoDB;
 
+/* 03b VpnPeers - Cấp phát động IP & PublicKey WireGuard chống trùng (IPAM) */
+CREATE TABLE IF NOT EXISTS VpnPeers (
+    peer_id INT AUTO_INCREMENT PRIMARY KEY,
+    device_id INT NULL UNIQUE,
+    peer_name VARCHAR(64) NOT NULL,
+    ip_address VARCHAR(45) NOT NULL UNIQUE,
+    public_key VARCHAR(64) NOT NULL UNIQUE,
+    preshared_key VARCHAR(64) NULL,
+    status VARCHAR(20) NOT NULL DEFAULT 'active',
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    revoked_at DATETIME NULL,
+    CONSTRAINT FK_VpnPeers_Device FOREIGN KEY (device_id) REFERENCES Devices(device_id) ON DELETE SET NULL
+) ENGINE=InnoDB;
+
+/* 03c TrustedCredentials - Lưu mật khẩu máy đích đã mã hóa theo cặp (IT, Device) theo cơ chế TOFU */
+CREATE TABLE IF NOT EXISTS TrustedCredentials (
+    credential_id INT AUTO_INCREMENT PRIMARY KEY,
+    it_user_id INT NOT NULL,
+    device_id INT NOT NULL,
+    encrypted_password TEXT NOT NULL,
+    created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    updated_at DATETIME NULL DEFAULT NULL ON UPDATE CURRENT_TIMESTAMP,
+    UNIQUE KEY UQ_TrustedCred_IT_Device (it_user_id, device_id),
+    CONSTRAINT FK_TrustedCred_User FOREIGN KEY (it_user_id) REFERENCES Users(user_id) ON DELETE CASCADE,
+    CONSTRAINT FK_TrustedCred_Device FOREIGN KEY (device_id) REFERENCES Devices(device_id) ON DELETE CASCADE
+) ENGINE=InnoDB;
+
 /* 04 Servers - metadata for managed HBBS/HBBR, not their internal data */
 CREATE TABLE Servers (
     server_id INT AUTO_INCREMENT PRIMARY KEY,

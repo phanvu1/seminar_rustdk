@@ -1,7 +1,9 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
 import '../../core/network/api_service.dart';
+import '../../services/auth_service.dart';
 import '../../services/mock_data_service.dart';
 import '../../shared/widgets/status_badge.dart';
 
@@ -36,19 +38,61 @@ class _SettingsPageState extends State<SettingsPage> {
   Future<void> _testConnection() async {
     setState(() => _isChecking = true);
     final api = Provider.of<ApiService>(context, listen: false);
-    api.setBaseUrl(_apiUrlController.text.trim());
-    final isOnline = await api.checkHealth();
+    final res = await api.testServerConnection(_apiUrlController.text);
     if (!mounted) return;
     setState(() => _isChecking = false);
 
+    final ok = res['ok'] == true;
     ScaffoldMessenger.of(context).showSnackBar(
       SnackBar(
         content: Text(
-          isOnline
-              ? 'Kết nối FastAPI Backend thành công (200 OK)!'
-              : 'Không thể kết nối Backend. Hệ thống tự động chuyển sang chế độ Smart Fallback (Demo Mock Data).',
+          ok
+              ? 'Kết nối API Server thành công (${res['url']})!'
+              : 'Không thể kết nối tới ${res['url']} (${res['error']}).',
         ),
-        backgroundColor: isOnline ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+        backgroundColor: ok ? const Color(0xFF10B981) : const Color(0xFFF59E0B),
+      ),
+    );
+  }
+
+  Future<void> _saveAndSyncServer() async {
+    setState(() => _isChecking = true);
+    final api = Provider.of<ApiService>(context, listen: false);
+    final res = await api.configureAndSyncServer(_apiUrlController.text);
+    if (!mounted) return;
+    setState(() => _isChecking = false);
+
+    if (res['ok'] == true) {
+      _apiUrlController.text = (res['url'] ?? api.baseUrl).toString();
+      final syncInfo = res['client_sync'] as Map<String, dynamic>?;
+      final syncNote = kIsWeb
+          ? 'Đã lưu cấu hình Server cho Web.'
+          : (syncInfo?['message'] ?? 'Đã lưu Server & đồng bộ sang Vynex Client.');
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Đã áp dụng ${res['url']}. $syncNote'),
+          backgroundColor: const Color(0xFF10B981),
+        ),
+      );
+    } else {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text((res['error'] ?? 'Không thể kết nối Server mới').toString()),
+          backgroundColor: const Color(0xFFEF4444),
+        ),
+      );
+    }
+  }
+
+  Future<void> _resetDefaultServer() async {
+    final api = Provider.of<ApiService>(context, listen: false);
+    await api.resetToDefaultServer();
+    if (!mounted) return;
+    _apiUrlController.text = api.baseUrl;
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text('Đã khôi phục Server mặc định (${api.baseUrl}).'),
+        backgroundColor: const Color(0xFF3B82F6),
       ),
     );
   }
@@ -57,6 +101,8 @@ class _SettingsPageState extends State<SettingsPage> {
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final api = Provider.of<ApiService>(context);
+    final auth = Provider.of<AuthService>(context);
+    final isAdmin = auth.currentUser.role == UserRole.admin;
     final mock = MockDataService();
 
     return SingleChildScrollView(
@@ -241,28 +287,73 @@ class _SettingsPageState extends State<SettingsPage> {
                       Expanded(
                         child: TextField(
                           controller: _apiUrlController,
+                          readOnly: !isAdmin,
                           decoration: const InputDecoration(
-                            labelText: 'FastAPI Base URL',
-                            hintText: 'http://localhost:8000',
+                            labelText: 'Server API Base URL',
+                            hintText: 'http://34.87.182.49:8000',
                             isDense: true,
                           ),
                         ),
                       ),
                       const SizedBox(width: 12),
-                      ElevatedButton.icon(
+                      OutlinedButton.icon(
                         onPressed: _isChecking ? null : _testConnection,
                         icon: _isChecking
-                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2, color: Colors.white))
+                            ? const SizedBox(width: 14, height: 14, child: CircularProgressIndicator(strokeWidth: 2))
                             : const Icon(Icons.network_check_rounded, size: 16),
-                        label: const Text('Kiểm Tra Kết Nối'),
-                        style: ElevatedButton.styleFrom(
-                          backgroundColor: AppConstants.primaryBlue,
-                          foregroundColor: Colors.white,
-                          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                        ),
+                        label: const Text('Kiểm Tra'),
                       ),
+                      if (isAdmin) ...[
+                        const SizedBox(width: 8),
+                        ElevatedButton.icon(
+                          onPressed: _isChecking ? null : _saveAndSyncServer,
+                          icon: const Icon(Icons.sync_rounded, size: 16),
+                          label: const Text('Lưu & Đồng bộ Client'),
+                          style: ElevatedButton.styleFrom(
+                            backgroundColor: AppConstants.primaryBlue,
+                            foregroundColor: Colors.white,
+                            padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          ),
+                        ),
+                        const SizedBox(width: 8),
+                        TextButton(
+                          onPressed: _isChecking ? null : _resetDefaultServer,
+                          child: const Text('Mặc định'),
+                        ),
+                      ],
                     ],
                   ),
+                  if (!isAdmin) ...[
+                    const SizedBox(height: 10),
+                    const Text(
+                      'Chỉ Quản trị viên (Admin) mới có quyền đổi Server / VPS sau khi đăng nhập. Để chuyển VPS trước khi đăng nhập, vui lòng dùng nút "Đổi VPS / Đồng bộ" tại màn hình Đăng nhập.',
+                      style: TextStyle(fontSize: 12, color: Color(0xFFF59E0B)),
+                    ),
+                  ],
+                  if (api.lastClientConfig != null) ...[
+                    const SizedBox(height: 12),
+                    Container(
+                      width: double.infinity,
+                      padding: const EdgeInsets.all(10),
+                      decoration: BoxDecoration(
+                        color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
+                        ),
+                      ),
+                      child: Wrap(
+                        spacing: 16,
+                        runSpacing: 4,
+                        children: [
+                          Text('ID: ${api.lastClientConfig?['id_server'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                          Text('Relay: ${api.lastClientConfig?['relay_server'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                          Text('API: ${api.lastClientConfig?['api_server'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                          Text('Key: ${api.lastClientConfig?['key'] ?? ''}', style: const TextStyle(fontSize: 12)),
+                        ],
+                      ),
+                    ),
+                  ],
                 ],
               ),
             ),

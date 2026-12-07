@@ -1,5 +1,6 @@
-import 'dart:io';
+import 'package:flutter/foundation.dart';
 import 'package:flutter/material.dart';
+import '../../shared/utils/platform_helper.dart';
 import 'package:fl_chart/fl_chart.dart';
 import 'package:intl/intl.dart';
 import 'package:excel/excel.dart' as xl;
@@ -73,28 +74,8 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
     super.dispose();
   }
 
-  String _resolveExportPath(String fileName) {
-    final sep = Platform.pathSeparator;
-    String targetDir = Directory.current.path;
-    final homeDir = Platform.isWindows
-        ? Platform.environment['USERPROFILE']
-        : Platform.environment['HOME'];
-    if (homeDir != null && homeDir.isNotEmpty) {
-      final downloadsDir = Directory('$homeDir${sep}Downloads');
-      if (downloadsDir.existsSync()) {
-        targetDir = downloadsDir.path;
-      } else {
-        final docsDir = Directory('$homeDir${sep}Documents');
-        if (docsDir.existsSync()) {
-          targetDir = docsDir.path;
-        }
-      }
-    }
-    return '$targetDir$sep$fileName';
-  }
-
   Future<(pw.Font, pw.Font)> _loadPdfFonts() async {
-    final regularCandidates = Platform.isWindows
+    final regularCandidates = isWindowsPlatform
         ? [
             r'C:\Windows\Fonts\arial.ttf',
             r'C:\Windows\Fonts\segoeui.ttf',
@@ -106,7 +87,7 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
             '/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf',
           ];
 
-    final boldCandidates = Platform.isWindows
+    final boldCandidates = isWindowsPlatform
         ? [
             r'C:\Windows\Fonts\arialbd.ttf',
             r'C:\Windows\Fonts\segoeuib.ttf',
@@ -122,18 +103,16 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
     pw.Font? bold;
 
     for (final p in regularCandidates) {
-      final f = File(p);
-      if (await f.exists()) {
-        final bytes = await f.readAsBytes();
-        regular = pw.Font.ttf(bytes.buffer.asByteData());
+      final bytes = await readLocalFileBytes(p);
+      if (bytes != null) {
+        regular = pw.Font.ttf(Uint8List.fromList(bytes).buffer.asByteData());
         break;
       }
     }
     for (final p in boldCandidates) {
-      final f = File(p);
-      if (await f.exists()) {
-        final bytes = await f.readAsBytes();
-        bold = pw.Font.ttf(bytes.buffer.asByteData());
+      final bytes = await readLocalFileBytes(p);
+      if (bytes != null) {
+        bold = pw.Font.ttf(Uint8List.fromList(bytes).buffer.asByteData());
         break;
       }
     }
@@ -402,7 +381,6 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
     final dateStr = DateFormat('yyyyMMdd_HHmmss').format(DateTime.now());
     final displayDate = DateFormat('dd/MM/yyyy HH:mm:ss').format(DateTime.now());
     final fileName = isPdf ? 'Vynex_BaoCao_HoTro_$dateStr.pdf' : 'Vynex_BaoCao_ThongKe_$dateStr.xlsx';
-    final filePath = _resolveExportPath(fileName);
 
     final mock = MockDataService();
     final sessionList = _sessions.isNotEmpty ? _sessions : mock.sessions;
@@ -412,28 +390,24 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
     final onlineDevices = mock.devices.where((d) => d.isOnline).length;
 
     try {
-      final file = File(filePath);
-      if (isPdf) {
-        final bytes = await _buildPdfBytes(
-          displayDate: displayDate,
-          sessionList: sessionList,
-          logList: logList,
-          ticketList: ticketList,
-          totalDevices: totalDevices,
-          onlineDevices: onlineDevices,
-        );
-        await file.writeAsBytes(bytes, flush: true);
-      } else {
-        final bytes = _buildExcelBytes(
-          displayDate: displayDate,
-          sessionList: sessionList,
-          logList: logList,
-          ticketList: ticketList,
-          totalDevices: totalDevices,
-          onlineDevices: onlineDevices,
-        );
-        await file.writeAsBytes(bytes, flush: true);
-      }
+      final bytes = isPdf
+          ? await _buildPdfBytes(
+              displayDate: displayDate,
+              sessionList: sessionList,
+              logList: logList,
+              ticketList: ticketList,
+              totalDevices: totalDevices,
+              onlineDevices: onlineDevices,
+            )
+          : _buildExcelBytes(
+              displayDate: displayDate,
+              sessionList: sessionList,
+              logList: logList,
+              ticketList: ticketList,
+              totalDevices: totalDevices,
+              onlineDevices: onlineDevices,
+            );
+      final filePath = await saveBytesToDownloads(fileName, bytes);
 
       if (!mounted) return;
 
@@ -501,33 +475,25 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                 onPressed: () => Navigator.pop(ctx),
                 child: const Text('Đóng'),
               ),
-              OutlinedButton.icon(
-                onPressed: () {
-                  if (Platform.isWindows) {
-                    Process.run('explorer.exe', ['/select,', filePath]);
-                  } else {
-                    Process.run('xdg-open', [File(filePath).parent.path]);
-                  }
-                },
-                icon: const Icon(Icons.folder_open_rounded, size: 16),
-                label: const Text('Mở Thư Mục Chứa File'),
-              ),
-              ElevatedButton.icon(
-                onPressed: () {
-                  if (Platform.isWindows) {
-                    Process.run('cmd.exe', ['/c', 'start', '', filePath]);
-                  } else {
-                    Process.run('xdg-open', [filePath]);
-                  }
-                  Navigator.pop(ctx);
-                },
-                icon: const Icon(Icons.launch_rounded, size: 16),
-                label: const Text('Mở File Ngay'),
-                style: ElevatedButton.styleFrom(
-                  backgroundColor: isPdf ? const Color(0xFFEF4444) : const Color(0xFF10B981),
-                  foregroundColor: Colors.white,
+              if (!kIsWeb) ...[
+                OutlinedButton.icon(
+                  onPressed: () => openFileOrFolder(filePath, folderOnly: true),
+                  icon: const Icon(Icons.folder_open_rounded, size: 16),
+                  label: const Text('Mở Thư Mục Chứa File'),
                 ),
-              ),
+                ElevatedButton.icon(
+                  onPressed: () {
+                    openFileOrFolder(filePath, folderOnly: false);
+                    Navigator.pop(ctx);
+                  },
+                  icon: const Icon(Icons.launch_rounded, size: 16),
+                  label: const Text('Mở File Ngay'),
+                  style: ElevatedButton.styleFrom(
+                    backgroundColor: isPdf ? const Color(0xFFEF4444) : const Color(0xFF10B981),
+                    foregroundColor: Colors.white,
+                  ),
+                ),
+              ],
             ],
           );
         },

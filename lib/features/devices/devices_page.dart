@@ -1,6 +1,9 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import '../../shared/utils/platform_helper.dart';
 import '../../core/constants.dart';
 import '../../core/network/api_service.dart';
 import '../../models/device_model.dart';
@@ -10,6 +13,7 @@ import '../../services/mock_data_service.dart';
 import '../../services/vynex_launcher_service.dart';
 import '../../shared/widgets/search_filter_bar.dart';
 import '../../shared/widgets/status_badge.dart';
+import '../../shared/widgets/tofu_password_dialog.dart';
 
 class DevicesPage extends StatefulWidget {
   const DevicesPage({Key? key}) : super(key: key);
@@ -83,6 +87,99 @@ class _DevicesPageState extends State<DevicesPage> {
     return peer > 0 ? '$peer' : null;
   }
 
+  void _showVpnConfigDialog(BuildContext context, Map<String, dynamic> vpnPeer) {
+    final conf = (vpnPeer['conf_content'] ?? '').toString();
+    final ipAddr = (vpnPeer['ip_address'] ?? '').toString();
+    final fileName = (vpnPeer['filename'] ?? 'vynex_peer.conf').toString();
+
+    showDialog(
+      context: context,
+      builder: (ctx) {
+        final isDark = Theme.of(ctx).brightness == Brightness.dark;
+        return AlertDialog(
+          backgroundColor: isDark ? const Color(0xFF1E293B) : Colors.white,
+          title: const Row(
+            children: [
+              Icon(Icons.vpn_key_rounded, color: Color(0xFF10B981)),
+              SizedBox(width: 10),
+              Text('Đã Cấp Phát Peer WireGuard VPN'),
+            ],
+          ),
+          content: SizedBox(
+            width: 520,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'IP VPN được cấp tự động: $ipAddr',
+                  style: const TextStyle(fontWeight: FontWeight.bold, color: Color(0xFF10B981)),
+                ),
+                const SizedBox(height: 6),
+                const Text(
+                  'Peer đã được nạp nóng vào wg0 (0 giây gián đoạn). Lưu hoặc sao chép cấu hình dưới đây để nạp vào máy trạm:',
+                  style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                ),
+                const SizedBox(height: 10),
+                Container(
+                  width: double.infinity,
+                  padding: const EdgeInsets.all(12),
+                  decoration: BoxDecoration(
+                    color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
+                    borderRadius: BorderRadius.circular(8),
+                    border: Border.all(color: isDark ? const Color(0xFF334155) : const Color(0xFFCBD5E1)),
+                  ),
+                  child: SelectableText(
+                    conf,
+                    style: const TextStyle(fontFamily: 'monospace', fontSize: 12),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton.icon(
+              onPressed: () async {
+                await Clipboard.setData(ClipboardData(text: conf));
+                if (ctx.mounted) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(content: Text('Đã sao chép cấu hình WireGuard!')),
+                  );
+                }
+              },
+              icon: const Icon(Icons.copy_rounded, size: 16),
+              label: const Text('Copy .conf'),
+            ),
+            ElevatedButton.icon(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: const Color(0xFF10B981),
+                foregroundColor: Colors.white,
+              ),
+              onPressed: () async {
+                final savedPath = await saveBytesToDownloads(fileName, utf8.encode(conf));
+                if (ctx.mounted) {
+                  Navigator.pop(ctx);
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                      content: Text('Đã lưu file VPN tại: $savedPath'),
+                      backgroundColor: const Color(0xFF10B981),
+                    ),
+                  );
+                }
+              },
+              icon: const Icon(Icons.download_rounded, size: 16),
+              label: Text('Lưu $fileName'),
+            ),
+            TextButton(
+              onPressed: () => Navigator.pop(ctx),
+              child: const Text('Đóng'),
+            ),
+          ],
+        );
+      },
+    );
+  }
+
   Future<void> _showAddDeviceDialog(BuildContext context) async {
     final api = Provider.of<ApiService>(context, listen: false);
     // Đồng bộ danh sách người dùng và phòng ban mới nhất từ Server
@@ -104,6 +201,7 @@ class _DevicesPageState extends State<DevicesPage> {
 
     String selectedType = 'desktop';
     String selectedOs = 'Windows 11 Pro';
+    bool autoProvisionVpn = true;
 
     // Ưu tiên chọn nhân viên mới nhất (không phải Admin)
     final nonAdmins = mock.users.where((u) => u.userId != 1).toList();
@@ -265,7 +363,23 @@ class _DevicesPageState extends State<DevicesPage> {
                       ),
                       const SizedBox(height: 14),
 
-                      Row(
+                      CheckboxListTile(
+                        value: autoProvisionVpn,
+                        contentPadding: EdgeInsets.zero,
+                        dense: true,
+                        title: const Text(
+                          'Tự động cấp IP & tạo file WireGuard VPN mới (IPAM)',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                        ),
+                        subtitle: const Text(
+                          'Tự chọn IP trống tiếp theo (từ 10.13.13.4+), chống trùng và nạp nóng vào wg0',
+                          style: TextStyle(fontSize: 11),
+                        ),
+                        onChanged: (v) => setDialogState(() => autoProvisionVpn = v ?? true),
+                      ),
+                      if (!autoProvisionVpn) ...[
+                        const SizedBox(height: 8),
+                        Row(
                         children: [
                           Expanded(
                             flex: 2,
@@ -319,7 +433,8 @@ class _DevicesPageState extends State<DevicesPage> {
                             ),
                           ),
                         ],
-                      ),
+                        ),
+                      ],
                       const SizedBox(height: 14),
 
                       const Text('Gán cho nhân viên sử dụng:', style: TextStyle(fontWeight: FontWeight.bold, fontSize: 13)),
@@ -384,7 +499,7 @@ class _DevicesPageState extends State<DevicesPage> {
                 ElevatedButton(
                   onPressed: () async {
                     if (nameController.text.trim().isEmpty) return;
-                    await api.createDevice({
+                    final payload = {
                       'device_name': nameController.text.trim(),
                       'rustdesk_id': vynexIdController.text.trim(),
                       'user_id': selectedUser,
@@ -392,17 +507,31 @@ class _DevicesPageState extends State<DevicesPage> {
                       'branch_id': selectedBranch,
                       'device_type': selectedType,
                       'os_name': selectedOs,
-                      'ip_address': ipController.text.trim(),
-                    });
+                      'ip_address': autoProvisionVpn ? null : ipController.text.trim(),
+                      'auto_provision_vpn': autoProvisionVpn,
+                    };
+                    Map<String, dynamic>? vpnPeer;
+                    if (autoProvisionVpn) {
+                      final res = await api.createDeviceWithVpn(payload);
+                      if (res != null && res['vpn_peer'] is Map<String, dynamic>) {
+                        vpnPeer = res['vpn_peer'] as Map<String, dynamic>;
+                      }
+                    } else {
+                      await api.createDevice(payload);
+                    }
                     if (!mounted) return;
                     Navigator.pop(ctx);
                     setState(() {});
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(
-                        content: Text('Đã lưu và kích hoạt thiết bị thành công!'),
-                        backgroundColor: Color(0xFF10B981),
-                      ),
-                    );
+                    if (vpnPeer != null) {
+                      _showVpnConfigDialog(context, vpnPeer);
+                    } else {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Đã lưu và kích hoạt thiết bị thành công!'),
+                          backgroundColor: Color(0xFF10B981),
+                        ),
+                      );
+                    }
                   },
                   style: ElevatedButton.styleFrom(
                     backgroundColor: AppConstants.primaryBlue,
@@ -1221,18 +1350,29 @@ class _DevicesPageState extends State<DevicesPage> {
                                     return;
                                   }
 
-                                  // Ghi nhận phiên kết nối lên VPS (bao gồm cả Admin và IT)
-                                  await ApiService().checkPermission(
+                                  // Kiểm tra quyền + lấy mật khẩu TOFU đã mã hóa (nếu có) từ Backend
+                                  final permCheck = await ApiService().checkPermissionWithCredential(
                                     userId: auth.currentUser.userId,
                                     deviceId: dev.deviceId,
                                     rustdeskId: dev.vynexId,
                                   );
+
+                                  if (!mounted) return;
+                                  final resolvedPassword = await resolveTofuPassword(
+                                    context: context,
+                                    userId: auth.currentUser.userId,
+                                    deviceId: dev.deviceId,
+                                    deviceName: dev.name,
+                                    precheckedSavedPassword: permCheck['saved_password']?.toString(),
+                                  );
+                                  if (resolvedPassword == null) return;
 
                                   final token = permService.generateSessionToken(auth.currentUser.userId, dev.deviceId);
                                   final launchResult = await VynexLauncherService.launchClient(
                                     vynexId: dev.vynexId,
                                     token: token,
                                     itUserId: auth.currentUser.userId,
+                                    password: resolvedPassword.isNotEmpty ? resolvedPassword : null,
                                     onSessionClosed: () => ApiService().endAutoSession(
                                       itUserId: auth.currentUser.userId,
                                       deviceId: dev.deviceId,
@@ -1267,6 +1407,43 @@ class _DevicesPageState extends State<DevicesPage> {
                                 ),
                               ),
                               const SizedBox(width: 8),
+                              if (isAdmin)
+                                IconButton(
+                                  icon: const Icon(Icons.vpn_key_outlined, color: Color(0xFF10B981), size: 18),
+                                  tooltip: 'Cấp / Tải file cấu hình WireGuard VPN',
+                                  onPressed: () async {
+                                    final vpnPeer = await ApiService().provisionDeviceVpn(dev.deviceId);
+                                    if (!mounted) return;
+                                    if (vpnPeer != null) {
+                                      _showVpnConfigDialog(context, vpnPeer);
+                                    } else {
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(
+                                          content: Text('Không thể cấp phát Peer VPN (kiểm tra kết nối VPS).'),
+                                          backgroundColor: Color(0xFFEF4444),
+                                        ),
+                                      );
+                                    }
+                                  },
+                                ),
+                              IconButton(
+                                icon: const Icon(Icons.password_rounded, color: Colors.amber, size: 18),
+                                tooltip: 'Xóa mật khẩu TOFU đã lưu (để nhập lại)',
+                                onPressed: () async {
+                                  final ok = await ApiService().deleteDeviceCredential(
+                                    userId: auth.currentUser.userId,
+                                    deviceId: dev.deviceId,
+                                  );
+                                  if (!mounted) return;
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text(ok
+                                          ? 'Đã xóa mật khẩu đã lưu của "${dev.name}". Lần kết nối tới sẽ hỏi nhập lại.'
+                                          : 'Không thể xóa mật khẩu đã lưu.'),
+                                    ),
+                                  );
+                                },
+                              ),
                               IconButton(
                                 icon: const Icon(Icons.edit_note_rounded, color: AppConstants.primaryBlue, size: 20),
                                 tooltip: 'Chỉnh sửa thông tin thiết bị',

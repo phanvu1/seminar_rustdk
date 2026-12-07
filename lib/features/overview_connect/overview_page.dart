@@ -6,6 +6,7 @@ import '../../services/auth_service.dart';
 import '../../services/permission_service.dart';
 import '../../services/mock_data_service.dart';
 import '../../services/vynex_launcher_service.dart';
+import '../../shared/widgets/tofu_password_dialog.dart';
 
 class OverviewPage extends StatefulWidget {
   final ValueChanged<String>? onNavigate;
@@ -166,20 +167,31 @@ class _OverviewPageState extends State<OverviewPage> {
     final targetDeviceName = device?.name ?? 'Thiết bị $targetId';
     final targetVynexId = device?.vynexId ?? targetId;
 
-    // Ghi nhận phiên kết nối lên VPS (bao gồm cả Admin và IT)
-    await ApiService().checkPermission(
+    // Kiểm tra quyền + lấy mật khẩu TOFU đã mã hóa (nếu có) từ Backend
+    final permCheck = await ApiService().checkPermissionWithCredential(
       userId: auth.currentUser.userId,
       deviceId: targetDeviceId,
       rustdeskId: targetVynexId,
     );
 
-    final sessionToken = permService.generateSessionToken(auth.currentUser.userId, targetDeviceId);
+    if (!mounted) return;
     final inputPassword = _remotePasswordController.text.trim();
+    final resolvedPassword = await resolveTofuPassword(
+      context: context,
+      userId: auth.currentUser.userId,
+      deviceId: targetDeviceId,
+      deviceName: targetDeviceName,
+      explicitPassword: inputPassword,
+      precheckedSavedPassword: permCheck['saved_password']?.toString(),
+    );
+    if (resolvedPassword == null) return;
+
+    final sessionToken = permService.generateSessionToken(auth.currentUser.userId, targetDeviceId);
     final launchResult = await VynexLauncherService.launchClient(
       vynexId: targetVynexId,
       token: sessionToken,
       itUserId: auth.currentUser.userId,
-      password: inputPassword.isNotEmpty ? inputPassword : null,
+      password: resolvedPassword.isNotEmpty ? resolvedPassword : null,
       isFileTransfer: isFileTransfer,
       onSessionClosed: () => ApiService().endAutoSession(
         itUserId: auth.currentUser.userId,

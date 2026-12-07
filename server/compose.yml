@@ -45,22 +45,16 @@ services:
       - wireguard
     network_mode: "service:wireguard"  # <-- DÙNG CHUNG MẠNG VỚI WIREGUARD
 
- # --- WIREGUARD VPN CHO 20 NHÂN SỰ TẠI 3 TRỤ SỞ ---
+ # --- WIREGUARD VPN TỰ BUILD TỪ UBUNTU 24.04 + WIREGUARD-TOOLS ---
   wireguard:
-    image: linuxserver/wireguard:latest
+    build: ./wireguard-native
+    image: vynex-wireguard-native:latest
     container_name: vynex-wireguard
     cap_add:
       - NET_ADMIN
       - SYS_MODULE
     environment:
-      - PUID=1000
-      - PGID=1000
       - TZ=Asia/Ho_Chi_Minh
-      - SERVERURL=34.87.182.49 # IP Public của VPS GCP (Singapore)
-      - SERVERPORT=51820
-      - PEERS=20                # SINH ĐỦ 20 CẤU HÌNH & 20 PRIVATE KEYS (peer1 -> peer20, 10.13.13.2 -> 10.13.13.21)
-      - PEERDNS=auto
-      - INTERNAL_SUBNET=10.13.13.0/24
     volumes:
       - ./wireguard-config:/config
       - /lib/modules:/lib/modules

@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/constants.dart';
+import '../../core/network/api_service.dart';
 import '../../models/support_request_model.dart';
 import '../../models/user_model.dart';
 import '../../services/auth_service.dart';
@@ -11,6 +12,7 @@ import '../../services/support_ticket_service.dart';
 import '../../services/vynex_launcher_service.dart';
 import '../../shared/widgets/search_filter_bar.dart';
 import '../../shared/widgets/status_badge.dart';
+import '../../shared/widgets/tofu_password_dialog.dart';
 
 class SupportTicketsPage extends StatefulWidget {
   const SupportTicketsPage({Key? key}) : super(key: key);
@@ -397,6 +399,23 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
     final permService = Provider.of<PermissionService>(context, listen: false);
     final ticketService = Provider.of<SupportTicketService>(context, listen: false);
 
+    final permCheck = await ApiService().checkPermissionWithCredential(
+      userId: auth.currentUser.userId,
+      deviceId: ticket.deviceId,
+      rustdeskId: ticket.vynexId,
+    );
+    if (!mounted) return;
+
+    final resolvedPassword = await resolveTofuPassword(
+      context: context,
+      userId: auth.currentUser.userId,
+      deviceId: ticket.deviceId,
+      deviceName: ticket.deviceName,
+      explicitPassword: ticket.clientPassword,
+      precheckedSavedPassword: permCheck['saved_password']?.toString(),
+    );
+    if (resolvedPassword == null) return;
+
     // 1. Sinh Session Token ủy quyền bảo mật
     final sessionToken = permService.generateSessionToken(auth.currentUser.userId, ticket.deviceId);
 
@@ -405,7 +424,7 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
       vynexId: ticket.vynexId,
       token: sessionToken,
       itUserId: auth.currentUser.userId,
-      password: ticket.clientPassword,
+      password: resolvedPassword.isNotEmpty ? resolvedPassword : null,
     );
 
     // 3. Ghi nhận phiên làm việc vào hệ thống

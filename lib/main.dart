@@ -19,8 +19,9 @@ import 'features/reports_logs/reports_logs_page.dart';
 import 'features/performance/performance_page.dart';
 import 'features/settings/settings_page.dart';
 
-void main() {
+Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
+  await ApiService().loadSavedConfig();
   runApp(const VynexApp());
 }
 
