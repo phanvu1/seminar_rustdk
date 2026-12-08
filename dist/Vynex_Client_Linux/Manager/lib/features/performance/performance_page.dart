@@ -68,47 +68,56 @@ class _PerformancePageState extends State<PerformancePage> {
     final cardBg = isDark ? const Color(0xFF1E293B) : Colors.white;
     final borderColor = isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0);
     final subText = isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B);
+    final isCompact = MediaQuery.of(context).size.width < 750;
 
     final counts = (_metrics?['counts'] as Map?) ?? {};
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Row(
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 12,
             children: [
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Hiệu năng & Giám sát Hệ thống',
-                      style: TextStyle(fontSize: 22, fontWeight: FontWeight.bold),
-                    ),
-                    SizedBox(height: 4),
-                    Text(
-                      'Theo dõi độ trễ API/MySQL, tài nguyên VPS và chạy kiểm thử tải trực tiếp',
-                      style: TextStyle(fontSize: 13, color: Colors.grey),
-                    ),
-                  ],
-                ),
-              ),
-              Row(
+              const Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Switch(
-                    value: _autoRefresh,
-                    onChanged: (v) => setState(() => _autoRefresh = v),
-                    activeColor: AppConstants.primaryBlue,
+                  Text(
+                    'Hiệu năng & Giám sát Hệ thống',
+                    style: TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
                   ),
-                  const Text('Tự động (3s)', style: TextStyle(fontSize: 13)),
-                  const SizedBox(width: 12),
+                  SizedBox(height: 4),
+                  Text(
+                    'Theo dõi độ trễ API/MySQL, tài nguyên VPS và chạy kiểm thử tải trực tiếp',
+                    style: TextStyle(fontSize: 13, color: Colors.grey),
+                  ),
+                ],
+              ),
+              Wrap(
+                crossAxisAlignment: WrapCrossAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Switch(
+                        value: _autoRefresh,
+                        onChanged: (v) => setState(() => _autoRefresh = v),
+                        activeColor: AppConstants.primaryBlue,
+                      ),
+                      const Text('Tự động (3s)', style: TextStyle(fontSize: 13)),
+                    ],
+                  ),
                   OutlinedButton.icon(
                     onPressed: _fetchMetrics,
                     icon: const Icon(Icons.refresh_rounded, size: 18),
                     label: const Text('Làm mới'),
                   ),
-                  const SizedBox(width: 12),
                   ElevatedButton.icon(
                     onPressed: _benchmarking ? null : _runBenchmark,
                     style: ElevatedButton.styleFrom(
@@ -136,17 +145,30 @@ class _PerformancePageState extends State<PerformancePage> {
             )
           else ...[
             // 4 KPI Cards
-            Row(
-              children: [
-                _kpiCard('Độ trễ API / DB', '${_metrics!['api_rtt_ms'] ?? '-'} ms', 'DB: ${_metrics!['db_latency_ms']} ms', Icons.timer_rounded, AppConstants.primaryBlue, cardBg, borderColor, subText),
-                const SizedBox(width: 16),
-                _kpiCard('Thiết bị Online', '${counts['devices_online'] ?? 0} / ${counts['devices_total'] ?? 0}', 'Offline: ${counts['devices_offline'] ?? 0}', Icons.devices_rounded, AppConstants.statusOnline, cardBg, borderColor, subText),
-                const SizedBox(width: 16),
-                _kpiCard('Phiên đang kết nối', '${counts['active_sessions'] ?? 0}', 'Quyền đang hiệu lực: ${counts['active_permissions'] ?? 0}', Icons.screen_share_rounded, AppConstants.secondaryBlue, cardBg, borderColor, subText),
-                const SizedBox(width: 16),
-                _kpiCard('RAM & CPU Load', '${_metrics!['memory_percent'] ?? 0}%', 'Load 1m: ${_metrics!['cpu_load_1m']} (${_metrics!['cpu_cores']} cores)', Icons.memory_rounded, AppConstants.statusPending, cardBg, borderColor, subText),
-              ],
-            ),
+            if (isCompact)
+              Column(
+                children: [
+                  _kpiCard('Độ trễ API / DB', '${_metrics!['api_rtt_ms'] ?? '-'} ms', 'DB: ${_metrics!['db_latency_ms']} ms', Icons.timer_rounded, AppConstants.primaryBlue, cardBg, borderColor, subText, expand: false),
+                  const SizedBox(height: 12),
+                  _kpiCard('Thiết bị Online', '${counts['devices_online'] ?? 0} / ${counts['devices_total'] ?? 0}', 'Offline: ${counts['devices_offline'] ?? 0}', Icons.devices_rounded, AppConstants.statusOnline, cardBg, borderColor, subText, expand: false),
+                  const SizedBox(height: 12),
+                  _kpiCard('Phiên đang kết nối', '${counts['active_sessions'] ?? 0}', 'Quyền đang hiệu lực: ${counts['active_permissions'] ?? 0}', Icons.screen_share_rounded, AppConstants.secondaryBlue, cardBg, borderColor, subText, expand: false),
+                  const SizedBox(height: 12),
+                  _kpiCard('RAM & CPU Load', '${_metrics!['memory_percent'] ?? 0}%', 'Load 1m: ${_metrics!['cpu_load_1m']} (${_metrics!['cpu_cores']} cores)', Icons.memory_rounded, AppConstants.statusPending, cardBg, borderColor, subText, expand: false),
+                ],
+              )
+            else
+              Row(
+                children: [
+                  _kpiCard('Độ trễ API / DB', '${_metrics!['api_rtt_ms'] ?? '-'} ms', 'DB: ${_metrics!['db_latency_ms']} ms', Icons.timer_rounded, AppConstants.primaryBlue, cardBg, borderColor, subText),
+                  const SizedBox(width: 16),
+                  _kpiCard('Thiết bị Online', '${counts['devices_online'] ?? 0} / ${counts['devices_total'] ?? 0}', 'Offline: ${counts['devices_offline'] ?? 0}', Icons.devices_rounded, AppConstants.statusOnline, cardBg, borderColor, subText),
+                  const SizedBox(width: 16),
+                  _kpiCard('Phiên đang kết nối', '${counts['active_sessions'] ?? 0}', 'Quyền đang hiệu lực: ${counts['active_permissions'] ?? 0}', Icons.screen_share_rounded, AppConstants.secondaryBlue, cardBg, borderColor, subText),
+                  const SizedBox(width: 16),
+                  _kpiCard('RAM & CPU Load', '${_metrics!['memory_percent'] ?? 0}%', 'Load 1m: ${_metrics!['cpu_load_1m']} (${_metrics!['cpu_cores']} cores)', Icons.memory_rounded, AppConstants.statusPending, cardBg, borderColor, subText),
+                ],
+              ),
             const SizedBox(height: 20),
 
             // Server Resource Details
@@ -218,22 +240,21 @@ class _PerformancePageState extends State<PerformancePage> {
                       ],
                     ),
                     const SizedBox(height: 14),
-                    Row(
+                    Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(6),
-                            child: LinearProgressIndicator(
-                              value: bwRatio,
-                              minHeight: 8,
-                              backgroundColor: borderColor,
-                              valueColor: AlwaysStoppedAnimation<Color>(
-                                bwRatio > 0.8 ? AppConstants.statusRejected : AppConstants.statusOnline,
-                              ),
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(6),
+                          child: LinearProgressIndicator(
+                            value: bwRatio,
+                            minHeight: 8,
+                            backgroundColor: borderColor,
+                            valueColor: AlwaysStoppedAnimation<Color>(
+                              bwRatio > 0.8 ? AppConstants.statusRejected : AppConstants.statusOnline,
                             ),
                           ),
                         ),
-                        const SizedBox(width: 12),
+                        const SizedBox(height: 8),
                         Text(
                           'Tải băng thông VPS: ${(bwRatio * 100).toStringAsFixed(1)}% (${usedMbps.toStringAsFixed(2)}/${vpsBw.toStringAsFixed(0)} Mbps)',
                           style: TextStyle(fontSize: 12, color: subText, fontWeight: FontWeight.w500),
@@ -278,29 +299,29 @@ class _PerformancePageState extends State<PerformancePage> {
     );
   }
 
-  Widget _kpiCard(String title, String value, String sub, IconData icon, Color color, Color cardBg, Color borderColor, Color subText) {
-    return Expanded(
-      child: Container(
-        padding: const EdgeInsets.all(18),
-        decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: borderColor)),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Icon(icon, color: color, size: 22),
-                const SizedBox(width: 8),
-                Expanded(child: Text(title, style: TextStyle(fontSize: 13, color: subText, fontWeight: FontWeight.w500))),
-              ],
-            ),
-            const SizedBox(height: 10),
-            Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
-            const SizedBox(height: 4),
-            Text(sub, style: TextStyle(fontSize: 12, color: subText)),
-          ],
-        ),
+  Widget _kpiCard(String title, String value, String sub, IconData icon, Color color, Color cardBg, Color borderColor, Color subText, {bool expand = true}) {
+    final card = Container(
+      width: expand ? null : double.infinity,
+      padding: const EdgeInsets.all(18),
+      decoration: BoxDecoration(color: cardBg, borderRadius: BorderRadius.circular(12), border: Border.all(color: borderColor)),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Icon(icon, color: color, size: 22),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title, style: TextStyle(fontSize: 13, color: subText, fontWeight: FontWeight.w500))),
+            ],
+          ),
+          const SizedBox(height: 10),
+          Text(value, style: const TextStyle(fontSize: 22, fontWeight: FontWeight.bold)),
+          const SizedBox(height: 4),
+          Text(sub, style: TextStyle(fontSize: 12, color: subText)),
+        ],
       ),
     );
+    return expand ? Expanded(child: card) : card;
   }
 
   Widget _infoChip(String label, String val) {

@@ -267,14 +267,19 @@ class _EmployeeSupportPageState extends State<EmployeeSupportPage> {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final isCreateMode = widget.viewMode == 'employee_create_ticket';
 
+    final isCompact = MediaQuery.of(context).size.width < 700;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(28),
+      padding: EdgeInsets.all(isCompact ? 14 : 28),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -282,7 +287,7 @@ class _EmployeeSupportPageState extends State<EmployeeSupportPage> {
                   Text(
                     isCreateMode ? 'Tạo Yêu Cầu Hỗ Trợ Kết Nối' : 'Lịch Sử Yêu Cầu Hỗ Trợ Của Tôi',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -299,9 +304,11 @@ class _EmployeeSupportPageState extends State<EmployeeSupportPage> {
                   ),
                 ],
               ),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
-                  if (!isCreateMode) ...[
+                  if (!isCreateMode)
                     OutlinedButton.icon(
                       onPressed: () async {
                         await Provider.of<SupportTicketService>(context, listen: false).fetchTickets();
@@ -316,8 +323,6 @@ class _EmployeeSupportPageState extends State<EmployeeSupportPage> {
                         padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                       ),
                     ),
-                    const SizedBox(width: 8),
-                  ],
                   ElevatedButton.icon(
                     onPressed: () {
                       widget.onSwitchView(isCreateMode ? 'employee_my_tickets' : 'employee_create_ticket');

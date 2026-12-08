@@ -245,14 +245,19 @@ class _PermissionsPageState extends State<PermissionsPage> {
           .toList();
     }
 
+    final isCompact = MediaQuery.of(context).size.width < 750;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -260,7 +265,7 @@ class _PermissionsPageState extends State<PermissionsPage> {
                   Text(
                     'Phân quyền IT - Thiết bị (Access Control)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -367,13 +372,15 @@ class _PermissionsPageState extends State<PermissionsPage> {
                               child: Column(
                                 crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  Row(
+                                  Wrap(
+                                    spacing: 8,
+                                    runSpacing: 4,
+                                    crossAxisAlignment: WrapCrossAlignment.center,
                                     children: [
                                       Text(
                                         itUser.fullName,
                                         style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
                                       ),
-                                      const SizedBox(width: 8),
                                       Container(
                                         padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
                                         decoration: BoxDecoration(
@@ -510,7 +517,84 @@ class _PermissionsPageState extends State<PermissionsPage> {
 
                 return Padding(
                   padding: const EdgeInsets.all(16),
-                  child: Row(
+                  child: isCompact
+                      ? Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              children: [
+                                Container(
+                                  padding: const EdgeInsets.all(10),
+                                  decoration: BoxDecoration(
+                                    color: isValid
+                                        ? const Color(0xFF10B981).withOpacity(0.12)
+                                        : const Color(0xFFEF4444).withOpacity(0.12),
+                                    shape: BoxShape.circle,
+                                  ),
+                                  child: Icon(
+                                    isValid ? Icons.vpn_key_rounded : Icons.key_off_rounded,
+                                    color: isValid ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                                    size: 20,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment: CrossAxisAlignment.start,
+                                    children: [
+                                      Text(
+                                        'IT: ${p.itName}  ➔  ${p.deviceName}',
+                                        style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                                      ),
+                                      const SizedBox(height: 4),
+                                      Text(
+                                        'Vynex ID: ${p.vynexId}  •  Quyền: ${p.permissionType.toUpperCase()}',
+                                        style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Wrap(
+                              spacing: 10,
+                              runSpacing: 8,
+                              crossAxisAlignment: WrapCrossAlignment.center,
+                              children: [
+                                Text(
+                                  'Thời hạn: ${p.expiryLabel}',
+                                  style: TextStyle(
+                                    fontWeight: FontWeight.w600,
+                                    fontSize: 12,
+                                    color: isValid ? const Color(0xFF10B981) : const Color(0xFFEF4444),
+                                  ),
+                                ),
+                                StatusBadge(
+                                  status: isValid ? 'active' : 'revoked',
+                                  customLabel: isValid ? 'ĐANG CÓ HIỆU LỰC' : 'HẾT HẠN / THU HỒI',
+                                ),
+                                if (isValid)
+                                  OutlinedButton.icon(
+                                    onPressed: () async {
+                                      await permService.revokePermission(p.permissionId);
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(context).showSnackBar(
+                                        const SnackBar(content: Text('Đã thu hồi quyền truy cập thành công!')),
+                                      );
+                                    },
+                                    icon: const Icon(Icons.block_rounded, size: 14, color: Color(0xFFEF4444)),
+                                    label: const Text('Thu Hồi', style: TextStyle(color: Color(0xFFEF4444))),
+                                    style: OutlinedButton.styleFrom(
+                                      side: const BorderSide(color: Color(0xFFFCA5A5)),
+                                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ],
+                        )
+                      : Row(
                     children: [
                       // Key Icon
                       Container(

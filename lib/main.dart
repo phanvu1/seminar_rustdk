@@ -96,6 +96,7 @@ class DashboardShell extends StatefulWidget {
 }
 
 class _DashboardShellState extends State<DashboardShell> {
+  final GlobalKey<ScaffoldState> _scaffoldKey = GlobalKey<ScaffoldState>();
   String _activeRoute = 'overview';
   bool _isSidebarCollapsed = false;
 
@@ -166,45 +167,71 @@ class _DashboardShellState extends State<DashboardShell> {
       }
     }
 
-    return Scaffold(
-      body: Row(
-        children: [
-          // Left Sidebar
-          Sidebar(
-            activeRoute: currentRoute,
-            onSelectRoute: _navigateTo,
-            isCollapsed: _isSidebarCollapsed,
-            isDark: widget.isDark,
-          ),
+    final isMobile = MediaQuery.of(context).size.width < 850;
 
-          // Main Content Area
-          Expanded(
-            child: Column(
-              children: [
-                // TopBar Header
-                TopBar(
-                  onToggleSidebar: () {
-                    setState(() {
-                      _isSidebarCollapsed = !_isSidebarCollapsed;
-                    });
+    return Scaffold(
+      key: _scaffoldKey,
+      drawer: isMobile
+          ? Drawer(
+              width: 250,
+              child: SafeArea(
+                child: Sidebar(
+                  activeRoute: currentRoute,
+                  onSelectRoute: (route) {
+                    _navigateTo(route);
+                    Navigator.of(context).pop();
                   },
-                  onToggleTheme: widget.onToggleTheme,
+                  isCollapsed: false,
                   isDark: widget.isDark,
                 ),
+              ),
+            )
+          : null,
+      body: SafeArea(
+        child: Row(
+          children: [
+            // Left Sidebar on Desktop/Tablet
+            if (!isMobile)
+              Sidebar(
+                activeRoute: currentRoute,
+                onSelectRoute: _navigateTo,
+                isCollapsed: _isSidebarCollapsed,
+                isDark: widget.isDark,
+              ),
 
-                // Active Page View
-                Expanded(
-                  child: Container(
-                    color: widget.isDark
-                        ? const Color(0xFF0F172A)
-                        : const Color(0xFFF1F5F9),
-                    child: activePage,
+            // Main Content Area
+            Expanded(
+              child: Column(
+                children: [
+                  // TopBar Header
+                  TopBar(
+                    onToggleSidebar: () {
+                      if (isMobile) {
+                        _scaffoldKey.currentState?.openDrawer();
+                      } else {
+                        setState(() {
+                          _isSidebarCollapsed = !_isSidebarCollapsed;
+                        });
+                      }
+                    },
+                    onToggleTheme: widget.onToggleTheme,
+                    isDark: widget.isDark,
                   ),
-                ),
-              ],
+
+                  // Active Page View
+                  Expanded(
+                    child: Container(
+                      color: widget.isDark
+                          ? const Color(0xFF0F172A)
+                          : const Color(0xFFF1F5F9),
+                      child: activePage,
+                    ),
+                  ),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       ),
     );
   }

@@ -873,15 +873,19 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final mock = MockDataService();
     final api = Provider.of<ApiService>(context, listen: false);
+    final isCompact = MediaQuery.of(context).size.width < 750;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -889,7 +893,7 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   Text(
                     'Nhân sự & Phòng ban (Users & Departments)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -904,7 +908,9 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   ),
                 ],
               ),
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _isLoading ? null : () => _fetchData(),
@@ -913,19 +919,16 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                         : const Icon(Icons.sync_rounded, size: 16),
                     label: Text(_isLoading ? 'Đang đồng bộ...' : 'Làm Mới'),
                   ),
-                  const SizedBox(width: 10),
                   OutlinedButton.icon(
                     onPressed: () => _showBranchDialog(context),
                     icon: const Icon(Icons.location_city_rounded, size: 16),
                     label: const Text('Thêm Trụ Sở'),
                   ),
-                  const SizedBox(width: 10),
                   OutlinedButton.icon(
                     onPressed: () => _showAddDeptDialog(context),
                     icon: const Icon(Icons.domain_add_rounded, size: 16),
                     label: const Text('Thêm Phòng Ban'),
                   ),
-                  const SizedBox(width: 10),
                   ElevatedButton.icon(
                     onPressed: () => _showAddUserDialog(context),
                     icon: const Icon(Icons.person_add_rounded, size: 16),
@@ -960,41 +963,51 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
           AnimatedBuilder(
             animation: _tabController,
             builder: (context, _) {
+              final searchBar = SearchFilterBar(
+                hintText: _tabController.index == 2
+                    ? 'Tìm kiếm theo mã, tên trụ sở, địa chỉ...'
+                    : 'Tìm kiếm theo tên, username, email, phòng ban, trụ sở...',
+                onSearchChanged: (v) => setState(() => _searchQuery = v),
+              );
+              final branchDropdown = DropdownButtonFormField<int?>(
+                value: _selectedBranchFilter != null &&
+                        mock.branches.any((b) => b.branchId == _selectedBranchFilter)
+                    ? _selectedBranchFilter
+                    : null,
+                decoration: const InputDecoration(
+                  labelText: 'Lọc theo Trụ sở',
+                  isDense: true,
+                  contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+                  border: OutlineInputBorder(),
+                ),
+                items: [
+                  const DropdownMenuItem<int?>(value: null, child: Text('Tất cả trụ sở')),
+                  ...mock.branches.map((b) => DropdownMenuItem<int?>(
+                        value: b.branchId,
+                        child: Text(b.name, overflow: TextOverflow.ellipsis),
+                      )),
+                ],
+                onChanged: (v) => setState(() => _selectedBranchFilter = v),
+              );
+
+              if (isCompact) {
+                return Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    searchBar,
+                    if (_tabController.index == 0) ...[
+                      const SizedBox(height: 10),
+                      branchDropdown,
+                    ],
+                  ],
+                );
+              }
               return Row(
                 children: [
-                  Expanded(
-                    child: SearchFilterBar(
-                      hintText: _tabController.index == 2
-                          ? 'Tìm kiếm theo mã, tên trụ sở, địa chỉ...'
-                          : 'Tìm kiếm theo tên, username, email, phòng ban, trụ sở...',
-                      onSearchChanged: (v) => setState(() => _searchQuery = v),
-                    ),
-                  ),
+                  Expanded(child: searchBar),
                   if (_tabController.index == 0) ...[
                     const SizedBox(width: 12),
-                    SizedBox(
-                      width: 240,
-                      child: DropdownButtonFormField<int?>(
-                        value: _selectedBranchFilter != null &&
-                                mock.branches.any((b) => b.branchId == _selectedBranchFilter)
-                            ? _selectedBranchFilter
-                            : null,
-                        decoration: const InputDecoration(
-                          labelText: 'Lọc theo Trụ sở',
-                          isDense: true,
-                          contentPadding: EdgeInsets.symmetric(horizontal: 12, vertical: 10),
-                          border: OutlineInputBorder(),
-                        ),
-                        items: [
-                          const DropdownMenuItem<int?>(value: null, child: Text('Tất cả trụ sở')),
-                          ...mock.branches.map((b) => DropdownMenuItem<int?>(
-                                value: b.branchId,
-                                child: Text(b.name, overflow: TextOverflow.ellipsis),
-                              )),
-                        ],
-                        onChanged: (v) => setState(() => _selectedBranchFilter = v),
-                      ),
-                    ),
+                    SizedBox(width: 240, child: branchDropdown),
                   ],
                 ],
               );

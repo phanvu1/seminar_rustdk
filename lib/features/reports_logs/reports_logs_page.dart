@@ -520,15 +520,19 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
   @override
   Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
+    final isCompact = MediaQuery.of(context).size.width < 750;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -536,7 +540,7 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                   Text(
                     'Báo cáo & Lịch sử Hoạt động (Reports & Audit Logs)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -552,7 +556,9 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                 ],
               ),
               // Export Actions (Kịch bản 3)
-              Row(
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     onPressed: () => _exportReport('Excel'),
@@ -563,7 +569,6 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                       padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
                     ),
                   ),
-                  const SizedBox(width: 10),
                   ElevatedButton.icon(
                     onPressed: () => _exportReport('PDF'),
                     icon: const Icon(Icons.picture_as_pdf_rounded, size: 16),
@@ -735,44 +740,44 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
 
     return Column(
       children: [
-        // Charts Row
-        Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            // Bar Chart: Support tickets per day
-            Expanded(
-              flex: 6,
-              child: Card(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                        children: [
-                          const Text(
-                            'Số lượng yêu cầu hỗ trợ theo 7 ngày gần nhất',
-                            style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+        // Charts Row (responsive)
+        LayoutBuilder(
+          builder: (context, constraints) {
+            final isNarrow = constraints.maxWidth < 760;
+            final barChartCard = Card(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 6,
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        const Text(
+                          'Số lượng yêu cầu hỗ trợ theo 7 ngày gần nhất',
+                          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                        ),
+                        Container(
+                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                          decoration: BoxDecoration(
+                            color: AppConstants.primaryBlue.withOpacity(0.1),
+                            borderRadius: BorderRadius.circular(6),
                           ),
-                          Container(
-                            padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                            decoration: BoxDecoration(
-                              color: AppConstants.primaryBlue.withOpacity(0.1),
-                              borderRadius: BorderRadius.circular(6),
-                            ),
-                            child: const Text('Tuần này', style: TextStyle(color: AppConstants.primaryBlue, fontSize: 11, fontWeight: FontWeight.bold)),
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 24),
-                      SizedBox(
-                        height: 220,
+                          child: const Text('Tuần này', style: TextStyle(color: AppConstants.primaryBlue, fontSize: 11, fontWeight: FontWeight.bold)),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 24),
+                    SizedBox(
+                      height: 220,
                         child: BarChart(
                           BarChartData(
                             alignment: BarChartAlignment.spaceAround,
@@ -820,55 +825,69 @@ class _ReportsLogsPageState extends State<ReportsLogsPage> with SingleTickerProv
                             }),
                           ),
                         ),
-                      ),
-                    ],
-                  ),
+                    ),
+                  ],
                 ),
               ),
-            ),
-            const SizedBox(width: 20),
+            );
 
             // Top IT Performance Card
-            Expanded(
-              flex: 4,
-              child: Card(
-                color: isDark ? const Color(0xFF1E293B) : Colors.white,
-                shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(12),
-                  side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
-                ),
-                child: Padding(
-                  padding: const EdgeInsets.all(20),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      const Text(
-                        'Bảng xếp hạng Kỹ thuật viên (IT Leaderboard)',
-                        style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                      ),
-                      const SizedBox(height: 16),
-                      ...List.generate(itStats.length, (idx) {
-                        final item = itStats[idx];
-                        return Column(
-                          children: [
-                            if (idx > 0) const Divider(height: 20),
-                            _buildItRankItem(
-                              rank: idx + 1,
-                              name: item['name'] as String,
-                              ticketsDone: item['done'] as int,
-                              avgDuration: item['duration'] as String,
-                              rating: item['rating'] as double,
-                              color: rankColors[idx < rankColors.length ? idx : rankColors.length - 1],
-                            ),
-                          ],
-                        );
-                      }),
-                    ],
-                  ),
+            final leaderboardCard = Card(
+              color: isDark ? const Color(0xFF1E293B) : Colors.white,
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(12),
+                side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.all(20),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Bảng xếp hạng Kỹ thuật viên (IT Leaderboard)',
+                      style: TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const SizedBox(height: 16),
+                    ...List.generate(itStats.length, (idx) {
+                      final item = itStats[idx];
+                      return Column(
+                        children: [
+                          if (idx > 0) const Divider(height: 20),
+                          _buildItRankItem(
+                            rank: idx + 1,
+                            name: item['name'] as String,
+                            ticketsDone: item['done'] as int,
+                            avgDuration: item['duration'] as String,
+                            rating: item['rating'] as double,
+                            color: rankColors[idx < rankColors.length ? idx : rankColors.length - 1],
+                          ),
+                        ],
+                      );
+                    }),
+                  ],
                 ),
               ),
-            ),
-          ],
+            );
+
+            if (isNarrow) {
+              return Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  barChartCard,
+                  const SizedBox(height: 16),
+                  leaderboardCard,
+                ],
+              );
+            }
+            return Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Expanded(flex: 6, child: barChartCard),
+                const SizedBox(width: 20),
+                Expanded(flex: 4, child: leaderboardCard),
+              ],
+            );
+          },
         ),
 
         const SizedBox(height: 20),

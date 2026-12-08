@@ -64,11 +64,11 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
                 children: [
                   Icon(Icons.add_task_rounded, color: AppConstants.primaryBlue),
                   SizedBox(width: 10),
-                  Text('Tạo Yêu Cầu Hỗ Trợ Kỹ Thuật'),
+                  Expanded(child: Text('Tạo Yêu Cầu Hỗ Trợ Kỹ Thuật')),
                 ],
               ),
-              content: SizedBox(
-                width: 520,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -318,11 +318,11 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
               children: [
                 Icon(Icons.gpp_bad_rounded, color: Color(0xFFEF4444)),
                 SizedBox(width: 10),
-                Text('Chưa Có Quyền Truy Cập Thiết Bị'),
+                Expanded(child: Text('Chưa Có Quyền Truy Cập Thiết Bị')),
               ],
             ),
-            content: SizedBox(
-              width: 480,
+            content: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 480),
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -479,11 +479,11 @@ class _SupportTicketsPageState extends State<SupportTicketsPage> {
                 children: [
                   Icon(Icons.star_rounded, color: Color(0xFFFBBF24)),
                   SizedBox(width: 8),
-                  Text('Đánh Giá Chất Lượng Hỗ Trợ'),
+                  Expanded(child: Text('Đánh Giá Chất Lượng Hỗ Trợ')),
                 ],
               ),
-              content: SizedBox(
-                width: 440,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 440),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

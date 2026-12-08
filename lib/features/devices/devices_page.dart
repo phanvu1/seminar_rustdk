@@ -903,14 +903,19 @@ class _DevicesPageState extends State<DevicesPage> {
       }).toList();
     }
 
+    final isCompact = MediaQuery.of(context).size.width < 700;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,7 +923,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   Text(
                     'Quản lý Thiết bị (Devices Management)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -933,7 +938,9 @@ class _DevicesPageState extends State<DevicesPage> {
                   ),
                 ],
               ),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _isRefreshing ? null : () => _fetchDevices(),
@@ -950,7 +957,6 @@ class _DevicesPageState extends State<DevicesPage> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
-                  const SizedBox(width: 10),
                   ElevatedButton.icon(
                     onPressed: () => _showAddDeviceDialog(context),
                     icon: const Icon(Icons.add_rounded, size: 18),

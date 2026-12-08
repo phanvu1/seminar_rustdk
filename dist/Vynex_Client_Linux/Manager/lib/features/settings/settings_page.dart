@@ -104,15 +104,19 @@ class _SettingsPageState extends State<SettingsPage> {
     final auth = Provider.of<AuthService>(context);
     final isAdmin = auth.currentUser.role == UserRole.admin;
     final mock = MockDataService();
+    final isCompact = MediaQuery.of(context).size.width < 700;
 
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -120,7 +124,7 @@ class _SettingsPageState extends State<SettingsPage> {
                   Text(
                     'Cấu hình Hệ thống & Máy chủ (Settings)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -168,8 +172,94 @@ class _SettingsPageState extends State<SettingsPage> {
           ),
           const SizedBox(height: 8),
 
-          Row(
-            children: mock.serverMetrics.map((srv) {
+          if (isCompact)
+            Column(
+              children: mock.serverMetrics.map((srv) {
+                return Card(
+                  margin: const EdgeInsets.only(bottom: 12),
+                  color: isDark ? const Color(0xFF1E293B) : Colors.white,
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(12),
+                    side: BorderSide(color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0)),
+                  ),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                          children: [
+                            Expanded(
+                              child: Row(
+                                children: [
+                                  Container(
+                                    width: 8,
+                                    height: 8,
+                                    decoration: const BoxDecoration(
+                                      color: Color(0xFF10B981),
+                                      shape: BoxShape.circle,
+                                    ),
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      srv.serverName,
+                                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 13),
+                                      overflow: TextOverflow.ellipsis,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            StatusBadge(status: srv.status, isSmall: true),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text('Host: ${srv.host}:${srv.port}  •  Phiên bản: ${srv.version}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        const SizedBox(height: 8),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('CPU: ${srv.cpuUsage}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: (srv.cpuUsage ?? 10) / 100,
+                                    color: const Color(0xFF3B82F6),
+                                    backgroundColor: Colors.grey.withOpacity(0.2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                            const SizedBox(width: 16),
+                            Expanded(
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Text('RAM: ${srv.ramUsage}%', style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold)),
+                                  const SizedBox(height: 4),
+                                  LinearProgressIndicator(
+                                    value: (srv.ramUsage ?? 20) / 100,
+                                    color: const Color(0xFF10B981),
+                                    backgroundColor: Colors.grey.withOpacity(0.2),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ],
+                        ),
+                      ],
+                    ),
+                  ),
+                );
+              }).toList(),
+            )
+          else
+            Row(
+              children: mock.serverMetrics.map((srv) {
               return Expanded(
                 child: Card(
                   margin: const EdgeInsets.only(right: 16),
@@ -261,15 +351,16 @@ class _SettingsPageState extends State<SettingsPage> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 8,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
                       const Icon(Icons.api_rounded, color: AppConstants.primaryBlue),
-                      const SizedBox(width: 10),
                       const Text(
                         'Cấu hình Kết nối API Backend & Cơ chế Smart Fallback',
                         style: TextStyle(fontSize: 15, fontWeight: FontWeight.bold),
                       ),
-                      const Spacer(),
                       StatusBadge(
                         status: api.isBackendConnected ? 'online' : 'pending',
                         customLabel: api.isBackendConnected ? 'FastAPI Live (Port 8000)' : 'Chế độ Demo Fallback',
@@ -282,9 +373,13 @@ class _SettingsPageState extends State<SettingsPage> {
                     style: TextStyle(fontSize: 12, color: Color(0xFF64748B)),
                   ),
                   const SizedBox(height: 16),
-                  Row(
+                  Wrap(
+                    spacing: 10,
+                    runSpacing: 10,
+                    crossAxisAlignment: WrapCrossAlignment.center,
                     children: [
-                      Expanded(
+                      SizedBox(
+                        width: isCompact ? double.infinity : 360,
                         child: TextField(
                           controller: _apiUrlController,
                           readOnly: !isAdmin,
@@ -295,7 +390,6 @@ class _SettingsPageState extends State<SettingsPage> {
                           ),
                         ),
                       ),
-                      const SizedBox(width: 12),
                       OutlinedButton.icon(
                         onPressed: _isChecking ? null : _testConnection,
                         icon: _isChecking
@@ -304,7 +398,6 @@ class _SettingsPageState extends State<SettingsPage> {
                         label: const Text('Kiểm Tra'),
                       ),
                       if (isAdmin) ...[
-                        const SizedBox(width: 8),
                         ElevatedButton.icon(
                           onPressed: _isChecking ? null : _saveAndSyncServer,
                           icon: const Icon(Icons.sync_rounded, size: 16),
@@ -315,7 +408,6 @@ class _SettingsPageState extends State<SettingsPage> {
                             padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
                           ),
                         ),
-                        const SizedBox(width: 8),
                         TextButton(
                           onPressed: _isChecking ? null : _resetDefaultServer,
                           child: const Text('Mặc định'),

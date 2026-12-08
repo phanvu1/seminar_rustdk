@@ -77,12 +77,13 @@ class _LoginPageState extends State<LoginPage> {
                   ),
                 ],
               ),
-              content: SizedBox(
-                width: 460,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 460),
+                child: SingleChildScrollView(
+                  child: Column(
+                    mainAxisSize: MainAxisSize.min,
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
                     const Text(
                       'Nhập địa chỉ API của VPS (ví dụ: http://34.87.182.49:8000 hoặc IP VPS mới). Hệ thống sẽ kiểm tra kết nối, lưu cấu hình và tự động đồng bộ ID/Relay/API/Key sang Vynex Client (vynex.exe).',
                       style: TextStyle(fontSize: 12, color: Color(0xFF94A3B8)),
@@ -156,6 +157,7 @@ class _LoginPageState extends State<LoginPage> {
                       ),
                     ],
                   ],
+                  ),
                 ),
               ),
               actions: [
@@ -350,25 +352,34 @@ class _LoginPageState extends State<LoginPage> {
                       color: isDark ? const Color(0xFF334155) : const Color(0xFFE2E8F0),
                     ),
                     const SizedBox(height: 10),
-                    Row(
+                    Wrap(
+                      alignment: WrapAlignment.spaceBetween,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      spacing: 8,
+                      runSpacing: 4,
                       children: [
-                        Icon(
-                          api.hasCustomServer ? Icons.cloud_done_rounded : Icons.dns_outlined,
-                          size: 15,
-                          color: api.hasCustomServer
-                              ? const Color(0xFF10B981)
-                              : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
-                        ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            api.baseUrl,
-                            style: TextStyle(
-                              fontSize: 11,
-                              color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Icon(
+                              api.hasCustomServer ? Icons.cloud_done_rounded : Icons.dns_outlined,
+                              size: 15,
+                              color: api.hasCustomServer
+                                  ? const Color(0xFF10B981)
+                                  : (isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B)),
                             ),
-                            overflow: TextOverflow.ellipsis,
-                          ),
+                            const SizedBox(width: 6),
+                            Flexible(
+                              child: Text(
+                                api.baseUrl,
+                                style: TextStyle(
+                                  fontSize: 11,
+                                  color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                                ),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            ),
+                          ],
                         ),
                         TextButton.icon(
                           onPressed: _showServerConfigDialog,

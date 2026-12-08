@@ -25,10 +25,11 @@ class TopBar extends StatelessWidget {
     final api = Provider.of<ApiService>(context);
     final user = auth.currentUser;
     final activeRole = auth.activeRole;
+    final isCompact = MediaQuery.of(context).size.width < 680;
 
     return Container(
       height: 64,
-      padding: const EdgeInsets.symmetric(horizontal: 20),
+      padding: EdgeInsets.symmetric(horizontal: isCompact ? 10 : 20),
       decoration: BoxDecoration(
         color: isDark ? const Color(0xFF1E293B) : Colors.white,
         border: Border(
@@ -86,7 +87,9 @@ class TopBar extends StatelessWidget {
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    api.isBackendConnected ? 'Backend Live' : 'Demo Fallback',
+                    isCompact
+                        ? (api.isBackendConnected ? 'Live' : 'Demo')
+                        : (api.isBackendConnected ? 'Backend Live' : 'Demo Fallback'),
                     style: TextStyle(
                       fontSize: 11,
                       fontWeight: FontWeight.w600,
@@ -312,11 +315,14 @@ class TopBar extends StatelessWidget {
               );
             },
           ),
-          const SizedBox(width: 16),
+          SizedBox(width: isCompact ? 8 : 16),
 
           // User Profile Pill
           Container(
-            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+            padding: EdgeInsets.symmetric(
+              horizontal: isCompact ? 6 : 10,
+              vertical: isCompact ? 4 : 6,
+            ),
             decoration: BoxDecoration(
               color: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
               borderRadius: BorderRadius.circular(24),
@@ -325,6 +331,7 @@ class TopBar extends StatelessWidget {
               ),
             ),
             child: Row(
+              mainAxisSize: MainAxisSize.min,
               children: [
                 CircleAvatar(
                   radius: 14,
@@ -338,34 +345,38 @@ class TopBar extends StatelessWidget {
                     ),
                   ),
                 ),
-                const SizedBox(width: 8),
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text(
-                      user.fullName,
-                      style: TextStyle(
-                        fontSize: 12,
-                        fontWeight: FontWeight.w600,
-                        color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B),
+                if (!isCompact) ...[
+                  const SizedBox(width: 8),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Text(
+                        user.fullName,
+                        style: TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: isDark ? const Color(0xFFF1F5F9) : const Color(0xFF1E293B),
+                        ),
                       ),
-                    ),
-                    Text(
-                      activeRole.shortName,
-                      style: TextStyle(
-                        fontSize: 10,
-                        fontWeight: FontWeight.w500,
-                        color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                      Text(
+                        activeRole.shortName,
+                        style: TextStyle(
+                          fontSize: 10,
+                          fontWeight: FontWeight.w500,
+                          color: isDark ? const Color(0xFF94A3B8) : const Color(0xFF64748B),
+                        ),
                       ),
-                    ),
-                  ],
-                ),
-                const SizedBox(width: 8),
+                    ],
+                  ),
+                ],
+                SizedBox(width: isCompact ? 2 : 8),
                 // Nút Đăng xuất
                 IconButton(
                   icon: const Icon(Icons.logout_rounded, size: 18, color: Color(0xFFEF4444)),
                   tooltip: 'Đăng xuất',
+                  padding: EdgeInsets.zero,
+                  constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
                   onPressed: () {
                     auth.logout();
                   },

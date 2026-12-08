@@ -244,14 +244,19 @@ class _OverviewPageState extends State<OverviewPage> {
     final pendingTickets = mock.supportRequests.where((t) => t.status == 'pending').length;
     final totalSessions = mock.sessions.length;
 
+    final isCompact = MediaQuery.of(context).size.width < 700;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header title
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -259,7 +264,7 @@ class _OverviewPageState extends State<OverviewPage> {
                   Text(
                     'Bảng điều khiển & Kết nối nhanh',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -293,13 +298,14 @@ class _OverviewPageState extends State<OverviewPage> {
           LayoutBuilder(
             builder: (context, constraints) {
               final isWide = constraints.maxWidth > 900;
+              final isNarrow = constraints.maxWidth < 460;
               return GridView.count(
-                crossAxisCount: isWide ? 4 : 2,
-                crossAxisSpacing: 16,
-                mainAxisSpacing: 16,
+                crossAxisCount: isWide ? 4 : (isNarrow ? 1 : 2),
+                crossAxisSpacing: 12,
+                mainAxisSpacing: 12,
                 shrinkWrap: true,
                 physics: const NeverScrollableScrollPhysics(),
-                childAspectRatio: isWide ? 2.3 : 1.8,
+                childAspectRatio: isWide ? 2.3 : (isNarrow ? 3.2 : 1.7),
                 children: [
                   _buildKpiCard(
                     context,
@@ -446,9 +452,11 @@ class _OverviewPageState extends State<OverviewPage> {
                   child: const Icon(Icons.cast_connected_rounded, color: Color(0xFF10B981), size: 20),
                 ),
                 const SizedBox(width: 10),
-                const Text(
-                  'Điều khiển màn hình từ xa (Remote Control)',
-                  style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                const Expanded(
+                  child: Text(
+                    'Điều khiển màn hình từ xa (Remote Control)',
+                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  ),
                 ),
               ],
             ),
@@ -465,37 +473,46 @@ class _OverviewPageState extends State<OverviewPage> {
               ),
             ),
             const SizedBox(height: 8),
-            Row(
-              children: [
-                Expanded(
-                  flex: 6,
-                  child: TextField(
-                    controller: _remoteIdController,
-                    style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 1),
-                    decoration: InputDecoration(
-                      hintText: 'Nhập Vynex ID (Ví dụ: 158 939 949)',
-                      prefixIcon: const Icon(Icons.desktop_windows_rounded, size: 20),
-                      filled: true,
-                      fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                    ),
+            LayoutBuilder(
+              builder: (ctx, box) {
+                final idField = TextField(
+                  controller: _remoteIdController,
+                  style: const TextStyle(fontSize: 15, fontWeight: FontWeight.bold, letterSpacing: 1),
+                  decoration: InputDecoration(
+                    hintText: 'Nhập Vynex ID (Ví dụ: 158 939 949)',
+                    prefixIcon: const Icon(Icons.desktop_windows_rounded, size: 20),
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
                   ),
-                ),
-                const SizedBox(width: 10),
-                Expanded(
-                  flex: 4,
-                  child: TextField(
-                    controller: _remotePasswordController,
-                    obscureText: true,
-                    style: const TextStyle(fontSize: 14),
-                    decoration: InputDecoration(
-                      hintText: 'Mật khẩu đối tác (Tùy chọn)',
-                      prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
-                      filled: true,
-                      fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
-                    ),
+                );
+                final pwdField = TextField(
+                  controller: _remotePasswordController,
+                  obscureText: true,
+                  style: const TextStyle(fontSize: 14),
+                  decoration: InputDecoration(
+                    hintText: 'Mật khẩu đối tác (Tùy chọn)',
+                    prefixIcon: const Icon(Icons.lock_outline_rounded, size: 18),
+                    filled: true,
+                    fillColor: isDark ? const Color(0xFF0F172A) : const Color(0xFFF8FAFC),
                   ),
-                ),
-              ],
+                );
+                if (box.maxWidth < 560) {
+                  return Column(
+                    children: [
+                      idField,
+                      const SizedBox(height: 10),
+                      pwdField,
+                    ],
+                  );
+                }
+                return Row(
+                  children: [
+                    Expanded(flex: 6, child: idField),
+                    const SizedBox(width: 10),
+                    Expanded(flex: 4, child: pwdField),
+                  ],
+                );
+              },
             ),
             const SizedBox(height: 12),
             Row(
