@@ -1,0 +1,89 @@
+services:
+  wireguard:
+    build: ./wireguard-native
+    image: vynex-wireguard-native:latest
+    container_name: vynex-wireguard
+    cap_add:
+      - NET_ADMIN
+      - SYS_MODULE
+    environment:
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./wireguard-config:/config
+      - /lib/modules:/lib/modules
+    ports:
+      - "51820:51820/udp"
+      - "8000:8000/tcp"
+      - "8080:8080/tcp"
+    sysctls:
+      - net.ipv4.conf.all.src_valid_mark=1
+    restart: unless-stopped
+
+  hbbr:
+    container_name: vynex-hbbr
+    image: rustdesk/rustdesk-server:latest
+    command: hbbr
+    volumes:
+      - ./data:/root
+    restart: unless-stopped
+    depends_on:
+      - wireguard
+    network_mode: "service:wireguard"
+
+  hbbs:
+    container_name: vynex-hbbs
+    image: rustdesk/rustdesk-server:latest
+    command: hbbs -r 10.13.13.1:21117
+    volumes:
+      - ./data:/root
+    restart: unless-stopped
+    depends_on:
+      - wireguard
+      - hbbr
+    network_mode: "service:wireguard"
+
+  vynex_db:
+    container_name: vynex_db
+    image: mysql:8.0
+    command: --default-authentication-plugin=mysql_native_password --character-set-server=utf8mb4 --collation-server=utf8mb4_unicode_ci
+    environment:
+      - MYSQL_ROOT_PASSWORD=${MYSQL_ROOT_PASSWORD:-vynex123}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-RemoteDesktopDB_v3}
+      - TZ=${TZ:-Asia/Ho_Chi_Minh}
+    volumes:
+      - ./db_data:/var/lib/mysql
+      - ./init_db:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "127.0.0.1:3306:3306"
+    healthcheck:
+      test: ["CMD-SHELL", "mysqladmin ping -h 127.0.0.1 -uroot -p$$MYSQL_ROOT_PASSWORD --silent"]
+      interval: 5s
+      timeout: 5s
+      retries: 20
+    restart: unless-stopped
+
+  vynex_api:
+    build: ./api_dart
+    image: vynex-api:latest
+    container_name: vynex_api
+    cap_add:
+      - NET_ADMIN
+    environment:
+      - MYSQL_HOST=vynex_db
+      - MYSQL_PORT=3306
+      - MYSQL_USER=root
+      - MYSQL_PASSWORD=${MYSQL_ROOT_PASSWORD:-vynex123}
+      - MYSQL_DATABASE=${MYSQL_DATABASE:-RemoteDesktopDB_v3}
+      - WG_ENDPOINT=${VPS_PUBLIC_IP}:51820
+      - WG_CONFIG_DIR=/wg-config
+      - HBBS_DATA_DIR=/hbbs-data
+    volumes:
+      - ./wireguard-config:/wg-config
+      - ./data:/hbbs-data:ro
+    depends_on:
+      wireguard:
+        condition: service_started
+      vynex_db:
+        condition: service_healthy
+    network_mode: "service:wireguard"
+    restart: unless-stopped
