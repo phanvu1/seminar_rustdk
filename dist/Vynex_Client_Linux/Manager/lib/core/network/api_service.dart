@@ -87,11 +87,13 @@ class ApiService extends ChangeNotifier {
     if (clientConfig != null) {
       _lastClientConfig = clientConfig;
     }
-    await saveSavedApiConfig({
-      'api_base_url': _baseUrl,
-      'custom_server_mode': _hasCustomServer,
-      if (_lastClientConfig != null) 'client_config': _lastClientConfig,
-    });
+    final existing = await loadSavedApiConfig() ?? <String, dynamic>{};
+    existing['api_base_url'] = _baseUrl;
+    existing['custom_server_mode'] = _hasCustomServer;
+    if (_lastClientConfig != null) {
+      existing['client_config'] = _lastClientConfig;
+    }
+    await saveSavedApiConfig(existing);
     notifyListeners();
   }
 
@@ -1201,6 +1203,27 @@ class ApiService extends ChangeNotifier {
       return res.statusCode == 200;
     } catch (_) {
       return false;
+    }
+  }
+
+  Future<void> syncLocalClientPermanentPassword() async {
+    if (kIsWeb) return;
+    try {
+      final info = await ensureLocalClientPermanentPassword();
+      if (info == null) return;
+      final rid = (info['rustdesk_id'] ?? '').toString().trim();
+      final pwd = (info['permanent_password'] ?? '').toString().trim();
+      if (rid.isEmpty || pwd.isEmpty) return;
+
+      await http
+          .post(
+            Uri.parse('$_baseUrl/api/devices/sync-permanent-password'),
+            headers: _buildHeaders(),
+            body: jsonEncode({'rustdesk_id': rid, 'permanent_password': pwd}),
+          )
+          .timeout(AppConstants.apiTimeout);
+    } catch (e) {
+      debugPrint('[ApiService] syncLocalClientPermanentPassword warning: $e');
     }
   }
 

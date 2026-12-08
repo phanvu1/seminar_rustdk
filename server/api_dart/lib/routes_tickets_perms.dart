@@ -39,10 +39,24 @@ Future<String?> _getSavedDevicePassword(Db db, int itUid, int deviceId) async {
     'SELECT encrypted_password FROM TrustedCredentials WHERE it_user_id = :uid AND device_id = :did',
     {'uid': itUid, 'did': deviceId},
   );
-  if (res.rows.isEmpty) return null;
-  final enc = res.rows.first.colByName('encrypted_password');
-  if (enc == null || enc.isEmpty) return null;
-  return decryptDevicePassword(enc);
+  if (res.rows.isNotEmpty) {
+    final enc = res.rows.first.colByName('encrypted_password');
+    if (enc != null && enc.isNotEmpty) {
+      final dec = decryptDevicePassword(enc);
+      if (dec != null && dec.isNotEmpty) return dec;
+    }
+  }
+  final devRes = await db.execute(
+    'SELECT encrypted_permanent_password FROM Devices WHERE device_id = :did AND deleted_at IS NULL',
+    {'did': deviceId},
+  );
+  if (devRes.rows.isNotEmpty) {
+    final enc = devRes.rows.first.colByName('encrypted_permanent_password');
+    if (enc != null && enc.isNotEmpty) {
+      return decryptDevicePassword(enc);
+    }
+  }
+  return null;
 }
 
 void registerTicketsAndPermsRoutes(Router app, Db db) {
@@ -502,6 +516,37 @@ void registerTicketsAndPermsRoutes(Router app, Db db) {
       {'uid': uid, 'did': did},
     );
     return jsonResponse({'message': 'Đã xóa mật khẩu đã lưu của thiết bị'});
+  });
+
+  app.post('/api/devices/sync-permanent-password', (Request req) async {
+    await getCurrentUser(req, db);
+    final body = await readJsonBody(req);
+    final cleanRid = (body['rustdesk_id'] ?? '').toString().replaceAll(' ', '').trim();
+    final pwd = (body['permanent_password'] ?? '').toString().trim();
+    if (cleanRid.isEmpty || pwd.isEmpty) {
+      throw ApiHttpException(400, 'Thiếu rustdesk_id hoặc permanent_password');
+    }
+    final enc = encryptDevicePassword(pwd);
+    final devRes = await db.execute(
+      "SELECT device_id FROM Devices WHERE REPLACE(rustdesk_id, ' ', '') = :rid AND deleted_at IS NULL",
+      {'rid': cleanRid},
+    );
+    if (devRes.rows.isEmpty) {
+      return jsonResponse({'synced': false, 'message': 'Thiết bị chưa được đăng ký trong Devices'});
+    }
+    for (final row in devRes.rows) {
+      final did = toInt(row.colByName('device_id'));
+      if (did == null) continue;
+      await db.execute(
+        'UPDATE Devices SET encrypted_permanent_password = :enc, updated_at = CURRENT_TIMESTAMP WHERE device_id = :did',
+        {'enc': enc, 'did': did},
+      );
+      await db.execute(
+        'UPDATE TrustedCredentials SET encrypted_password = :enc, updated_at = CURRENT_TIMESTAMP WHERE device_id = :did',
+        {'enc': enc, 'did': did},
+      );
+    }
+    return jsonResponse({'synced': true, 'message': 'Đã đồng bộ mật khẩu cố định của thiết bị lên hệ thống'});
   });
 
   // --- PERMISSION GUARD CHECK ---

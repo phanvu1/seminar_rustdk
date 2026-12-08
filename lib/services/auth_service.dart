@@ -113,6 +113,8 @@ class AuthService extends ChangeNotifier {
       _activeRole = loggedInUser.role;
       _isAuthenticated = true;
       notifyListeners();
+      // Tự động thiết lập & đồng bộ mật khẩu cố định của vynex.exe trên máy này (nếu chưa có)
+      ApiService().syncLocalClientPermanentPassword();
       return {'success': true};
     } else {
       return {

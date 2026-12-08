@@ -54,3 +54,5 @@ Future<Map<String, dynamic>> syncClientTomlConfig({
     'message': 'Trình duyệt Web không thể ghi file cấu hình cục bộ của vynex.exe',
   };
 }
+
+Future<Map<String, dynamic>?> ensureLocalClientPermanentPassword() async => null;

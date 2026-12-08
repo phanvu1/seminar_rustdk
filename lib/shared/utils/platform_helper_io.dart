@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'dart:io';
+import 'dart:math';
 
 bool get isWindowsPlatform => Platform.isWindows;
 
@@ -214,5 +215,128 @@ Future<Map<String, dynamic>> syncClientTomlConfig({
       'paths': updatedPaths,
       'message': 'Đã đồng bộ cấu hình sang ${toml2.path}',
     };
+  }
+}
+
+String? _extractTopLevelTomlValue(String content, String key) {
+  final lines = content.split(RegExp(r'\r?\n'));
+  final pattern = RegExp('^\\s*${RegExp.escape(key)}\\s*=\\s*(.+)\$');
+  for (final line in lines) {
+    final trimmed = line.trim();
+    if (trimmed.startsWith('[')) break;
+    final m = pattern.firstMatch(line);
+    if (m != null) {
+      var val = m.group(1)!.trim();
+      if ((val.startsWith("'") && val.endsWith("'") && val.length >= 2) ||
+          (val.startsWith('"') && val.endsWith('"') && val.length >= 2)) {
+        val = val.substring(1, val.length - 1);
+      }
+      return val;
+    }
+  }
+  return null;
+}
+
+Future<void> _upsertTopLevelTomlKey(File file, String key, String value) async {
+  final existing = await file.exists() ? await file.readAsString() : '';
+  final lines = existing.isEmpty ? <String>[] : existing.split(RegExp(r'\r?\n'));
+  final pattern = RegExp('^\\s*${RegExp.escape(key)}\\s*=');
+
+  int firstSection = lines.length;
+  int foundIdx = -1;
+  for (int i = 0; i < lines.length; i++) {
+    final trimmed = lines[i].trim();
+    if (trimmed.startsWith('[') && trimmed.endsWith(']')) {
+      firstSection = i;
+      break;
+    }
+    if (pattern.hasMatch(lines[i])) {
+      foundIdx = i;
+    }
+  }
+
+  final newLine = '$key = ${_tomlQuote(value)}';
+  if (foundIdx != -1) {
+    lines[foundIdx] = newLine;
+  } else {
+    lines.insert(firstSection, newLine);
+  }
+  await file.writeAsString('${lines.join('\n').trimRight()}\n', flush: true);
+}
+
+String _generateRandomPermanentPassword({int length = 16}) {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZabcdefghijkmnpqrstuvwxyz23456789';
+  final rng = Random.secure();
+  return List.generate(length, (_) => chars[rng.nextInt(chars.length)]).join();
+}
+
+Future<Map<String, dynamic>?> ensureLocalClientPermanentPassword() async {
+  try {
+    final sep = Platform.pathSeparator;
+    Directory configDir;
+    if (Platform.isWindows) {
+      final appData = Platform.environment['APPDATA'] ?? '';
+      if (appData.isEmpty) return null;
+      configDir = Directory('$appData${sep}RustDesk${sep}config');
+    } else {
+      final home = Platform.environment['HOME'] ?? '';
+      if (home.isEmpty) return null;
+      configDir = Directory('$home/.config/rustdesk');
+    }
+
+    final toml1 = File('${configDir.path}${sep}RustDesk.toml');
+    if (!await toml1.exists()) return null;
+
+    final raw1 = await toml1.readAsString();
+    final rustdeskId = (_extractTopLevelTomlValue(raw1, 'id') ?? '').replaceAll(' ', '').trim();
+    if (rustdeskId.isEmpty) return null;
+
+    final existingPwd = (_extractTopLevelTomlValue(raw1, 'password') ?? '').trim();
+    final savedCfg = await loadSavedApiConfig() ?? <String, dynamic>{};
+    String managedPwd = (savedCfg['managed_permanent_password'] ?? '').toString().trim();
+
+    if (existingPwd.isNotEmpty && managedPwd.isEmpty) {
+      // User already configured their own permanent password in vynex.exe; leave it untouched.
+      return null;
+    }
+
+    bool updatedToml = false;
+    if (existingPwd.isEmpty) {
+      if (managedPwd.isEmpty) {
+        managedPwd = _generateRandomPermanentPassword();
+      }
+      await _upsertTopLevelTomlKey(toml1, 'password', managedPwd);
+      final toml2 = File('${configDir.path}${sep}RustDesk2.toml');
+      await _upsertTomlOptions(toml2, {'verification-method': 'both'});
+      updatedToml = true;
+    }
+
+    if ((savedCfg['managed_permanent_password'] ?? '').toString().trim() != managedPwd) {
+      savedCfg['managed_permanent_password'] = managedPwd;
+      await saveSavedApiConfig(savedCfg);
+    }
+
+    if (updatedToml && Platform.isWindows) {
+      try {
+        final procRes = await Process.run('powershell', [
+          '-NoProfile',
+          '-Command',
+          r'(Get-Process vynex -ErrorAction SilentlyContinue | Select-Object -First 1).Path',
+        ]);
+        final exePath = procRes.stdout.toString().trim();
+        if (exePath.isNotEmpty && await File(exePath).exists()) {
+          await Process.run('taskkill', ['/IM', 'vynex.exe', '/F']);
+          await Future.delayed(const Duration(milliseconds: 350));
+          await Process.start(exePath, ['--tray'], mode: ProcessStartMode.detached);
+        }
+      } catch (_) {}
+    }
+
+    return {
+      'rustdesk_id': rustdeskId,
+      'permanent_password': managedPwd,
+    };
+  } catch (_) {
+    return null;
   }
 }

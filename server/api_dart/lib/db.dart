@@ -62,6 +62,16 @@ class Db {
         }
       }
 
+      final permPwdCol = await execute('''
+        SELECT COUNT(*) AS cnt FROM INFORMATION_SCHEMA.COLUMNS
+        WHERE TABLE_SCHEMA = DATABASE()
+          AND TABLE_NAME = 'Devices'
+          AND COLUMN_NAME = 'encrypted_permanent_password'
+      ''');
+      if ((int.tryParse(permPwdCol.rows.first.colByName('cnt') ?? '0') ?? 0) == 0) {
+        await execute('ALTER TABLE Devices ADD COLUMN encrypted_permanent_password TEXT NULL');
+      }
+
       await execute('''
         CREATE TABLE IF NOT EXISTS VpnPeers (
           peer_id INT AUTO_INCREMENT PRIMARY KEY,

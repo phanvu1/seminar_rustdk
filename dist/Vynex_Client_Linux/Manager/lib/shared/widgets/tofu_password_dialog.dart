@@ -86,7 +86,7 @@ Future<String?> resolveTofuPassword({
                       style: TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
                     ),
                     subtitle: const Text(
-                      'Lần sau chỉ cần Admin duyệt quyền là vào thẳng, không phải nhập lại mật khẩu.',
+                      'Lưu ý: vynex.exe tự đổi mật khẩu 1 lần sau mỗi phiên. Máy đích cần có Mật khẩu cố định (hoặc đã mở Vynex Manager để tự đồng bộ) thì lần sau mới vào thẳng được.',
                       style: TextStyle(fontSize: 11),
                     ),
                     onChanged: (v) => setDialogState(() => rememberOnServer = v ?? true),
