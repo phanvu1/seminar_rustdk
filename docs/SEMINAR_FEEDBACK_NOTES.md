@@ -1,7 +1,7 @@
 # TỔNG HỢP GÓP Ý & CÂU HỎI PHẢN BIỆN SEMINAR — VYNEX ENTERPRISE
 
 > **Mục đích:** Ghi lại toàn bộ nhận xét, câu hỏi của Thầy sau buổi báo cáo để chuẩn bị phương án trả lời, bổ sung kỹ thuật/tính năng còn thiếu, và cập nhật lại bộ slide [`Vynex_Enterprise_Seminar.pptx`](Vynex_Enterprise_Seminar.pptx) khi hoàn tất.  
-> **Cập nhật lần cuối:** 07/12/2026
+> **Cập nhật lần cuối:** 08/12/2026
 
 ---
 
@@ -16,8 +16,11 @@
 | 5 | Chuyển các thành phần Python sang **C/C++** hoặc **Dart** (triệt để) | Chuyển `vynex_device_sync` sang **C++** (`2.3 MiB` RAM), chuyển toàn bộ Backend API sang **Dart Native** (`4.125 MiB` RAM, giảm ~25x so với Python), chuyển script test tải sang **Dart CLI** | Đã triển khai & test live | Có (cập nhật Tech Stack & RAM biểu đồ) |
 | 6 | Mở rộng phiên bản **Web Manager** chạy trên trình duyệt | Tách `dart:io` bằng conditional imports (`platform_helper`, `vynex_launcher_web`), hỗ trợ tải file trực tiếp qua trình duyệt, gọi `vynex.exe` qua giao thức `vynex://` đa HĐH (`register_vynex_url.bat`/`.sh`), host Web tại `http://10.13.13.1:8080` trong `vynex_api` | Đã triển khai & test live | Có (bổ sung Web Portal & `vynex://`) |
 | 7 | Đề xuất cấu hình Server, Dịch vụ & Dữ liệu cho doanh nghiệp **100 người** | Tính toán sizing từ số liệu đo thực tế (RAM ~480 MiB dịch vụ, DB ~500 MB/năm, băng thông theo số phiên đồng thời 1080p) và đưa ra cấu hình chuẩn | Đã tổng hợp số liệu | Có (thêm bảng Sizing 100 người) |
-| 8 | Mở rộng triển khai trên **iOS** (khi không có máy Mac / tài khoản Apple Dev) | Hỗ trợ chạy ngay qua **Vynex Web Manager** trên Safari iOS (`http://10.13.13.1:8080` + app WireGuard iOS), giải thích giới hạn sandbox của Apple & lộ trình build `flutter build ios` khi có kinh phí | Đã tổng hợp phương án | Có (nêu Web iOS & giới hạn OS) |
-| 9 | Tự chạy ngầm Vynex Client trên máy nhân viên (không cần mở tay) | Tạo `install_client_service.bat` (Windows Run/Service `--tray`) & cập nhật `install.sh` (Linux `systemd` + autostart `--tray`), đồng thời nâng cấp `vynex_launcher_io.dart` theo dõi đóng phiên theo đúng **PID** | Đã triển khai & đóng gói `dist` | Có (nhắc tính năng Always-Online) |
+| 8 | Mở rộng triển khai trên **iOS** (**Không triển khai app native** — nêu khó khăn) | **Không triển khai `.ipa` native** do bắt buộc phải có macOS/Xcode, Apple Developer (\$99/năm, gói free hết hạn sau 7 ngày) và sandbox iOS cấm điều khiển từ xa vào thiết bị; dùng **Web Manager Safari** (`http://10.13.13.1:8080` + WireGuard iOS) thay thế | Không triển khai native (dùng Web) | Có (nêu khó khăn iOS & Web fallback) |
+| 9 | Tự chạy ngầm Vynex Client trên máy nhân viên (Always-Online) | Tạo `install_client_service.bat` (Windows Run/Service `--tray`) & `install.sh` (Linux `systemctl restart rustdesk`), nâng cấp `vynex_launcher_io.dart` theo dõi đóng phiên theo đúng **PID** | Đã triển khai & đóng gói `dist` | Có (nhắc tính năng Always-Online) |
+| 10 | Cấu hình Server / VPS động & đồng bộ tự động sang `vynex.exe` | Thêm `GET /api/client-config` đọc key thật từ `hbbs`, lưu cấu hình bền vững không fallback nhầm, tự ghi `RustDesk2.toml` và khởi động lại `vynex.exe --tray`; cho phép đổi VPS trước đăng nhập (3 vai trò) và sau đăng nhập (chỉ Admin) | Đã triển khai & test live | Có (nêu tính năng đổi VPS) |
+| 11 | Đồng bộ Mật khẩu cố định (`Permanent Password`) cho cơ chế TOFU | Khắc phục việc `vynex.exe` tự xoay mật khẩu 1 lần sau mỗi phiên bằng `ensureLocalClientPermanentPassword()` + `POST /api/devices/sync-permanent-password` lưu mã hóa vào `Devices.encrypted_permanent_password` | Đã triển khai & đóng gói `dist` | Có (giải thích TOFU + mật khẩu cố định) |
+| 12 | Bộ cài tách lẻ cho VPS mới, Client-only (Web) & sức tải Web Client | Tạo `Vynex_VPS_Deploy_v2.0.tar.gz` (dựng VPS mới 1 lệnh), `Vynex_Client_Only_Windows_v2.0.zip` (chỉ Client cho máy dùng Web) và đánh giá tải Web Client trên VPS `2 vCPU / 2 GB RAM` (~10–15 phiên đồng thời) | Đã đóng gói & đẩy GitHub | Có (nếu trình bày mở rộng) |
 
 ---
 
@@ -222,15 +225,19 @@
 
 ---
 
-### Note #8: Khả năng triển khai trên iOS (Giải pháp không tốn chi phí thuê Mac/iOS)
+### Note #8: Khả năng triển khai trên iOS (Không triển khai app native — Các khó khăn & Phương án thay thế)
 
-- **Góp ý của Thầy:** Có triển khai thêm trên **iOS** được không?
-- **Thực tế hạn chế & Rào cản chi phí:**
-  1. Để build và phát hành app iOS native (`.ipa`) bắt buộc phải có **máy Mac (macOS + Xcode)** và **tài khoản Apple Developer trả phí (\$99/năm)**.
-  2. Do chính sách *sandbox* của Apple, **iOS không cho phép phần mềm bên thứ 3 điều khiển cảm ứng từ xa vào máy iPhone/iPad** (chỉ cho xem màn hình).
-- **Phương án đáp ứng ngay (0 đồng) & Lộ trình mở rộng:**
-  1. **Sử dụng ngay Vynex Web Manager trên Safari iOS:** Nhờ đã triển khai bản Web tại `http://10.13.13.1:8080`, người dùng iPhone/iPad chỉ cần cài app **WireGuard** miễn phí trên App Store ➔ mở Safari truy cập Web Manager (có thể *Add to Home Screen* dùng như app) để **duyệt quyền 24h, tạo/xem Ticket, quản lý thiết bị/nhân sự và giám sát hiệu năng**.
-  2. **Lộ trình build app iOS native (khi doanh nghiệp có macOS + Apple Developer):** Do toàn bộ giao diện Manager đã viết bằng **Flutter/Dart** (đa nền tảng), có thể build sang iOS bằng `flutter build ios` để IT dùng iPhone điều khiển máy Windows/Linux qua `vynex://`.
+- **Góp ý của Thầy:** Có triển khai thêm trên **iOS** (iPhone / iPad) được không?
+- **Kết luận triển khai:** Nhóm **không triển khai ứng dụng iOS native (`.ipa`)** trong phạm vi đồ án hiện tại do gặp các rào cản kỹ thuật và chi phí sau:
+  1. **Rào cản phần cứng & công cụ build:** Apple bắt buộc phải biên dịch ứng dụng iOS bằng **macOS + Xcode** (`flutter build ios`), không thể build trực tiếp trên Windows hoặc Linux.
+  2. **Rào cản chi phí phát hành & duy trì:**
+     - Gói **Apple ID miễn phí** chỉ cho cài thử qua cáp Xcode trong **7 ngày** (hết hạn tự khóa, không phát hành qua TestFlight/App Store cho nhiều máy).
+     - Để cài dùng lâu dài cho doanh nghiệp bắt buộc mua tài khoản **Apple Developer (\$99/năm)** kèm chi phí máy Mac (hoặc thuê Mac Cloud).
+  3. **Giới hạn bảo mật Sandbox của iOS (chỉ dùng được cho Admin/IT, không dùng cho máy bị điều khiển):**
+     - Hệ điều hành iOS **cấm** mọi phần mềm bên thứ 3 giả lập thao tác cảm ứng/chuột/bàn phím từ xa vào iPhone/iPad (chỉ cho phép xem màn hình). Vì vậy **không thể triển khai vai trò Nhân viên nhận hỗ trợ từ xa trên iOS**.
+     - Chỉ phù hợp cho vai trò **Admin** (duyệt quyền, giám sát) hoặc **IT** (quản lý ticket; muốn điều khiển sang Windows/Linux từ iPhone vẫn phải có thêm app client hỗ trợ iOS).
+- **Phương án đáp ứng thực tế (0 đồng) đang có sẵn:**
+  - Sử dụng **Vynex Web Manager (`http://10.13.13.1:8080`) trên trình duyệt Safari iOS** kết hợp ứng dụng **WireGuard** miễn phí trên App Store (có thể *Add to Home Screen* để dùng như app). Admin/IT/Nhân viên có thể duyệt quyền 24h, tạo/xem Ticket, quản lý thiết bị/nhân sự và theo dõi hiệu năng mà không tốn chi phí Mac/Apple Developer.
 
 ---
 
@@ -239,7 +246,7 @@
 - **Vấn đề trước đó:** Nhân viên phải tự mở sẵn `vynex.exe` bằng tay thì IT mới kết nối vào được; nếu quên mở sẽ báo Offline.
 - **Giải pháp đã triển khai (Cách 1 — Chuẩn doanh nghiệp):**
   1. **Windows ([`install_client_service.bat`](../dist/Vynex_Enterprise_Windows/Client/install_client_service.bat) & [`uninstall_client_service.bat`](../dist/Vynex_Enterprise_Windows/Client/uninstall_client_service.bat)):** Đăng ký `vynex.exe --tray` tự chạy ngầm khi đăng nhập Windows (kèm `--install-service` nếu chạy với quyền Administrator) và khởi chạy ngay ở chế độ nền ➔ máy nhân viên luôn Online sẵn sàng nhận hỗ trợ mà không cần bấm mở app bằng tay, không ảnh hưởng bộ đếm `active_sessions` hay băng thông.
-  2. **Linux ([`install.sh`](../dist/Vynex_Client_Linux/install.sh)):** Bật `systemctl enable rustdesk` + autostart `rustdesk --tray` và tự chạy `register_vynex_url.sh`.
+  2. **Linux ([`install.sh`](../dist/Vynex_Client_Linux/install.sh)):** Tự cài `rustdesk` `.deb`, nạp cấu hình VPS và gọi `sudo systemctl restart rustdesk` để chạy nền (kèm [`register_vynex_url.sh`](../dist/Vynex_Client_Linux/register_vynex_url.sh) khi máy IT dùng Web).
   3. **Tách bạch theo dõi đóng phiên theo PID ([`vynex_launcher_io.dart`](../lib/services/vynex_launcher_io.dart)):** Theo dõi đúng `PID` của cửa sổ kết nối vừa mở (`tasklist /FI "PID eq ..."`) để không bị nhiễu nếu máy IT cũng có `vynex.exe --tray` chạy nền.
 
 ---
@@ -254,3 +261,26 @@
   4. **Phân quyền UI theo ngữ cảnh:**
      - **Trước đăng nhập ([`login_page.dart`](../lib/features/auth/login_page.dart)):** Cả 3 vai trò (Admin / IT / Nhân viên) đều có thể bấm *"Đổi VPS / Đồng bộ"* để trỏ sang VPS mới và đồng bộ Client trước khi đăng nhập.
      - **Sau đăng nhập ([`settings_page.dart`](../lib/features/settings/settings_page.dart)):** Chỉ **Admin** được sửa URL Server, lưu & đồng bộ sang `vynex.exe` hoặc khôi phục mặc định; IT và Nhân viên chỉ xem ở chế độ chỉ đọc.
+
+---
+
+### Note #11: Tự động thiết lập & đồng bộ Mật khẩu cố định (`Permanent Password`) cho TOFU
+
+- **Vấn đề khi kiểm thử thực tế:** `vynex.exe` / RustDesk mặc định dùng mật khẩu ngẫu nhiên 1 lần và tự gọi `update_temporary_password()` ngay khi có phiên kết nối thành công. Vì vậy mật khẩu 1 lần lưu ở phiên đầu tiên sẽ hết hạn ở phiên thứ 2.
+- **Giải pháp đã triển khai:**
+  1. **Desktop App ([`platform_helper_io.dart`](../lib/shared/utils/platform_helper_io.dart), [`auth_service.dart`](../lib/services/auth_service.dart)):** Ngay khi đăng nhập thành công trên Desktop, `ensureLocalClientPermanentPassword()` kiểm tra `RustDesk.toml`; nếu chưa có mật khẩu cố định sẽ tự sinh chuỗi ngẫu nhiên 16 ký tự, bật `verification-method = 'both'` trong `RustDesk2.toml`, khởi động lại `vynex.exe --tray` và gọi `POST /api/devices/sync-permanent-password`.
+  2. **Backend & DB ([`db.dart`](../server/api_dart/lib/db.dart), [`routes_tickets_perms.dart`](../server/api_dart/lib/routes_tickets_perms.dart)):** Bổ sung cột `Devices.encrypted_permanent_password` (mã hóa AES/HMAC như `TrustedCredentials`) và cập nhật `_getSavedDevicePassword(...)` để tự động cung cấp mật khẩu cố định khi quyền kết nối hợp lệ.
+  3. **Lưu ý trên Ubuntu/Linux:** Do `rustdesk.service` chạy bằng quyền `root` (`/root/.config/rustdesk/RustDesk.toml`), cần đặt mật khẩu cố định 1 lần bằng lệnh `sudo rustdesk --password "<mật_khẩu>"` trên máy nhân viên Linux.
+
+---
+
+### Note #12: Đóng gói triển khai mở rộng & Đánh giá tải nếu triển khai Web Client
+
+- **Các gói phát hành hoàn chỉnh trong [`dist/portal/`](../dist/portal/):**
+  1. [`Vynex_Enterprise_Windows_v2.0.zip`](../dist/portal/Vynex_Enterprise_Windows_v2.0.zip): Gói đầy đủ cho Windows (`Manager` + `Client`).
+  2. [`Vynex_Enterprise_Linux_v2.0.tar.gz`](../dist/portal/Vynex_Enterprise_Linux_v2.0.tar.gz): Gói cài đặt cho Ubuntu/Linux (`install.sh` + `Manager` source tự build + script `vynex://`).
+  3. [`Vynex_Client_Only_Windows_v2.0.zip`](../dist/portal/Vynex_Client_Only_Windows_v2.0.zip): Gói **chỉ gồm Vynex Client** + [`sync_client_config.bat`](../dist/Vynex_Client_Only_Windows/sync_client_config.bat) dành cho máy chỉ dùng Web Manager.
+  4. [`Vynex_VPS_Deploy_v2.0.tar.gz`](../dist/portal/Vynex_VPS_Deploy_v2.0.tar.gz): Bộ cài dựng **VPS mới hoàn toàn** (`compose.yml`, `api_dart`, `wireguard-native`, `sync_cpp`, `init_db/01_init.sql`, [`deploy_vps.sh`](../dist/Vynex_VPS_Deploy/deploy_vps.sh)), không kèm private key của VPS cũ.
+- **Đánh giá sức tải nếu triển khai Web Client (kiểu RustDesk Pro) trên VPS hiện tại:**
+  - Cấu hình đo thực tế trên VPS `34.87.182.49`: **`2 vCPU`**, **`1,964 MB` RAM** (đang dùng `1,043 MB`, **còn trống `758 MB`**).
+  - Do trình duyệt không kết nối P2P socket thô được nên **100% phiên Web Client phải đi Relay qua WebSocket + WireGuard trên VPS**; nút thắt nằm ở **`2 vCPU`**, cho phép chạy ổn định khoảng **10 – 15 phiên Web Client đồng thời** (tối đa ~20 phiên nhẹ). Muốn đạt 30–50+ phiên Web Client đồng thời cần nâng VPS lên tối thiểu **4 vCPU / 4–8 GB RAM**.
