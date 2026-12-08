@@ -102,11 +102,11 @@ class _DevicesPageState extends State<DevicesPage> {
             children: [
               Icon(Icons.vpn_key_rounded, color: Color(0xFF10B981)),
               SizedBox(width: 10),
-              Text('Đã Cấp Phát Peer WireGuard VPN'),
+              Expanded(child: Text('Đã Cấp Phát Peer WireGuard VPN')),
             ],
           ),
-          content: SizedBox(
-            width: 520,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 520),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -230,11 +230,11 @@ class _DevicesPageState extends State<DevicesPage> {
                 children: [
                   Icon(Icons.add_to_queue_rounded, color: AppConstants.primaryBlue),
                   SizedBox(width: 10),
-                  Text('Đăng Ký Thiết Bị Mới Vào Hệ Thống'),
+                  Expanded(child: Text('Đăng Ký Thiết Bị Mới Vào Hệ Thống')),
                 ],
               ),
-              content: SizedBox(
-                width: 520,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -581,11 +581,11 @@ class _DevicesPageState extends State<DevicesPage> {
                 children: [
                   Icon(Icons.edit_note_rounded, color: AppConstants.primaryBlue),
                   SizedBox(width: 10),
-                  Text('Chỉnh Sửa Thông Tin Thiết Bị'),
+                  Expanded(child: Text('Chỉnh Sửa Thông Tin Thiết Bị')),
                 ],
               ),
-              content: SizedBox(
-                width: 520,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -903,14 +903,19 @@ class _DevicesPageState extends State<DevicesPage> {
       }).toList();
     }
 
+    final isCompact = MediaQuery.of(context).size.width < 700;
+
     return SingleChildScrollView(
-      padding: const EdgeInsets.all(24),
+      padding: EdgeInsets.all(isCompact ? 14 : 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           // Header
-          Row(
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+          Wrap(
+            spacing: 12,
+            runSpacing: 12,
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
@@ -918,7 +923,7 @@ class _DevicesPageState extends State<DevicesPage> {
                   Text(
                     'Quản lý Thiết bị (Devices Management)',
                     style: TextStyle(
-                      fontSize: 22,
+                      fontSize: isCompact ? 18 : 22,
                       fontWeight: FontWeight.bold,
                       color: isDark ? Colors.white : const Color(0xFF0F172A),
                     ),
@@ -933,7 +938,9 @@ class _DevicesPageState extends State<DevicesPage> {
                   ),
                 ],
               ),
-              Row(
+              Wrap(
+                spacing: 10,
+                runSpacing: 8,
                 children: [
                   OutlinedButton.icon(
                     onPressed: _isRefreshing ? null : () => _fetchDevices(),
@@ -950,7 +957,6 @@ class _DevicesPageState extends State<DevicesPage> {
                       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(8)),
                     ),
                   ),
-                  const SizedBox(width: 10),
                   ElevatedButton.icon(
                     onPressed: () => _showAddDeviceDialog(context),
                     icon: const Icon(Icons.add_rounded, size: 18),
@@ -1073,99 +1079,82 @@ class _DevicesPageState extends State<DevicesPage> {
                   typeIcon = Icons.desktop_windows_rounded;
                 }
 
-                return Padding(
-                  padding: const EdgeInsets.all(16),
-                  child: Row(
-                    children: [
-                      // Device Icon with online ring
-                      Stack(
-                        children: [
-                          Container(
-                            padding: const EdgeInsets.all(12),
-                            decoration: BoxDecoration(
-                              color: dev.isOnline
-                                  ? AppConstants.primaryBlue.withOpacity(0.12)
-                                  : Colors.grey.withOpacity(0.12),
-                              borderRadius: BorderRadius.circular(10),
-                            ),
-                            child: Icon(
-                              typeIcon,
-                              color: dev.isOnline ? AppConstants.primaryBlue : Colors.grey,
-                              size: 24,
-                            ),
-                          ),
-                          Positioned(
-                            right: 0,
-                            bottom: 0,
-                            child: Container(
-                              width: 10,
-                              height: 10,
-                              decoration: BoxDecoration(
-                                shape: BoxShape.circle,
-                                color: dev.isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
-                                border: Border.all(color: Colors.white, width: 1.5),
-                              ),
-                            ),
-                          ),
-                        ],
+                final iconAvatar = Stack(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.all(12),
+                      decoration: BoxDecoration(
+                        color: dev.isOnline
+                            ? AppConstants.primaryBlue.withOpacity(0.12)
+                            : Colors.grey.withOpacity(0.12),
+                        borderRadius: BorderRadius.circular(10),
                       ),
-                      const SizedBox(width: 16),
-
-                      // Name, ID, user
-                      Expanded(
-                        flex: 4,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              dev.name,
-                              style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
-                            ),
-                            const SizedBox(height: 3),
-                            Text(
-                              'Vynex ID: ${dev.vynexId}  •  IP: ${_formatIpWithPeer(dev.ipAddress)}  •  OS: ${dev.osName ?? "Windows"}',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                            ),
-                          ],
+                      child: Icon(
+                        typeIcon,
+                        color: dev.isOnline ? AppConstants.primaryBlue : Colors.grey,
+                        size: 24,
+                      ),
+                    ),
+                    Positioned(
+                      right: 0,
+                      bottom: 0,
+                      child: Container(
+                        width: 10,
+                        height: 10,
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: dev.isOnline ? const Color(0xFF10B981) : const Color(0xFF94A3B8),
+                          border: Border.all(color: Colors.white, width: 1.5),
                         ),
                       ),
+                    ),
+                  ],
+                );
 
-                      // Department, Branch & User
-                      Expanded(
-                        flex: 3,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Text(
-                              dev.departmentName ?? 'Chưa gán',
-                              style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
-                            ),
-                            const SizedBox(height: 2),
-                            Text(
-                              '${dev.branchName ?? "Chưa gán trụ sở"}  •  ${dev.userName ?? "Chung"}',
-                              style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ],
-                        ),
-                      ),
+                final mainInfoColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dev.name,
+                      style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14),
+                    ),
+                    const SizedBox(height: 3),
+                    Text(
+                      'Vynex ID: ${dev.vynexId}  •  IP: ${_formatIpWithPeer(dev.ipAddress)}  •  OS: ${dev.osName ?? "Windows"}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                    ),
+                  ],
+                );
 
-                      // Status Badge
-                      StatusBadge(status: dev.status),
-                      const SizedBox(width: 16),
+                final deptBranchColumn = Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      dev.departmentName ?? 'Chưa gán',
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${dev.branchName ?? "Chưa gán trụ sở"}  •  ${dev.userName ?? "Chung"}',
+                      style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ],
+                );
 
-                      // Actions
-                      Consumer<PermissionService>(
-                        builder: (context, permService, _) {
-                          final auth = Provider.of<AuthService>(context);
-                          final isAdmin = auth.currentUser.role == UserRole.admin || auth.activeRole == UserRole.admin;
-                          final hasPerm = isAdmin || permService.hasPermission(auth.currentUser.userId, dev.deviceId);
-                          final hasRequested = permService.hasRequestedPermission(dev.deviceId);
-                          final isRejected = permService.isPermissionRejected(dev.deviceId);
+                final actionsWidget = Consumer<PermissionService>(
+                  builder: (context, permService, _) {
+                    final auth = Provider.of<AuthService>(context);
+                    final isAdmin = auth.currentUser.role == UserRole.admin || auth.activeRole == UserRole.admin;
+                    final hasPerm = isAdmin || permService.hasPermission(auth.currentUser.userId, dev.deviceId);
+                    final hasRequested = permService.hasRequestedPermission(dev.deviceId);
+                    final isRejected = permService.isPermissionRejected(dev.deviceId);
 
-                          return Row(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
+                    return Wrap(
+                      spacing: 6,
+                      runSpacing: 6,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
                               if (dev.userId == auth.currentUser.userId) ...[
                                 Container(
                                   padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
@@ -1457,8 +1446,45 @@ class _DevicesPageState extends State<DevicesPage> {
                             ],
                           ],
                         );
-                      },
-                      ),
+                  },
+                );
+
+                if (isCompact) {
+                  return Padding(
+                    padding: const EdgeInsets.all(14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            iconAvatar,
+                            const SizedBox(width: 12),
+                            Expanded(child: mainInfoColumn),
+                            const SizedBox(width: 8),
+                            StatusBadge(status: dev.status),
+                          ],
+                        ),
+                        const SizedBox(height: 8),
+                        deptBranchColumn,
+                        const SizedBox(height: 10),
+                        actionsWidget,
+                      ],
+                    ),
+                  );
+                }
+
+                return Padding(
+                  padding: const EdgeInsets.all(16),
+                  child: Row(
+                    children: [
+                      iconAvatar,
+                      const SizedBox(width: 16),
+                      Expanded(flex: 4, child: mainInfoColumn),
+                      Expanded(flex: 3, child: deptBranchColumn),
+                      StatusBadge(status: dev.status),
+                      const SizedBox(width: 16),
+                      actionsWidget,
                     ],
                   ),
                 );

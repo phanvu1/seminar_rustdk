@@ -76,11 +76,11 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                 children: [
                   Icon(Icons.person_add_rounded, color: AppConstants.primaryBlue),
                   SizedBox(width: 10),
-                  Text('Tạo Tài Khoản Người Dùng Mới'),
+                  Expanded(child: Text('Tạo Tài Khoản Người Dùng Mới')),
                 ],
               ),
-              content: SizedBox(
-                width: 520,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 520),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -260,8 +260,8 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   Text('Sửa Thông Tin: @${user.username}'),
                 ],
               ),
-              content: SizedBox(
-                width: 500,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 500),
                 child: SingleChildScrollView(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
@@ -482,8 +482,8 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   Text('Thêm Phòng Ban Mới'),
                 ],
               ),
-              content: SizedBox(
-                width: 450,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 450),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -576,8 +576,8 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                   Text('Sửa Phòng Ban: ${dept.name}'),
                 ],
               ),
-              content: SizedBox(
-                width: 450,
+              content: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 450),
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
@@ -671,8 +671,8 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
               Text('${dept.name} (${members.length} nhân sự)'),
             ],
           ),
-          content: SizedBox(
-            width: 480,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
             child: SingleChildScrollView(
               child: Column(
                 mainAxisSize: MainAxisSize.min,
@@ -750,8 +750,8 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
               Text(branch == null ? 'Thêm Trụ Sở Mới' : 'Cập Nhật Trụ Sở'),
             ],
           ),
-          content: SizedBox(
-            width: 460,
+          content: ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 460),
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -1049,182 +1049,208 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                     separatorBuilder: (context, index) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final u = users[index];
+                      final avatar = CircleAvatar(
+                        backgroundColor: AppConstants.primaryBlue.withOpacity(0.15),
+                        foregroundColor: AppConstants.primaryBlue,
+                        radius: 18,
+                        child: Text(
+                          u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'U',
+                          style: const TextStyle(fontWeight: FontWeight.bold),
+                        ),
+                      );
+                      final nameAndRole = Wrap(
+                        crossAxisAlignment: WrapCrossAlignment.center,
+                        spacing: 8,
+                        runSpacing: 4,
+                        children: [
+                          Text(u.fullName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          PopupMenuButton<UserRole>(
+                            tooltip: 'Nhấp để đổi vai trò nhanh',
+                            initialValue: u.role,
+                            onSelected: (newRole) async {
+                              if (newRole == u.role) return;
+                              final ok = await api.updateUser(u.userId, {'role_id': newRole.roleId});
+                              if (ok) {
+                                final idx = mock.users.indexWhere((user) => user.userId == u.userId);
+                                if (idx != -1) {
+                                  mock.users[idx] = mock.users[idx].copyWith(role: newRole);
+                                }
+                                setState(() {});
+                                _fetchData();
+                                if (context.mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      content: Text('Đã cập nhật vai trò của @${u.username} thành: ${newRole.displayName}'),
+                                      backgroundColor: const Color(0xFF10B981),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                            itemBuilder: (context) => const [
+                              PopupMenuItem(
+                                value: UserRole.admin,
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.shield_rounded, size: 16, color: Color(0xFF8B5CF6)),
+                                    SizedBox(width: 8),
+                                    Text('Quản trị viên (Admin)'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: UserRole.it,
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.support_agent_rounded, size: 16, color: Color(0xFF0284C7)),
+                                    SizedBox(width: 8),
+                                    Text('Kỹ thuật viên (IT Support)'),
+                                  ],
+                                ),
+                              ),
+                              PopupMenuItem(
+                                value: UserRole.employee,
+                                child: Row(
+                                  children: [
+                                    Icon(Icons.person_rounded, size: 16, color: Color(0xFF64748B)),
+                                    SizedBox(width: 8),
+                                    Text('Nhân viên (Employee)'),
+                                  ],
+                                ),
+                              ),
+                            ],
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
+                              decoration: BoxDecoration(
+                                color: u.role == UserRole.admin
+                                    ? const Color(0xFFEDE9FE)
+                                    : (u.role == UserRole.it ? const Color(0xFFE0F2FE) : const Color(0xFFF1F5F9)),
+                                borderRadius: BorderRadius.circular(4),
+                                border: Border.all(
+                                  color: u.role == UserRole.admin
+                                      ? const Color(0xFFC4B5FD)
+                                      : (u.role == UserRole.it ? const Color(0xFFBAE6FD) : const Color(0xFFCBD5E1)),
+                                ),
+                              ),
+                              child: Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Text(
+                                    u.role.displayName,
+                                    style: TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: u.role == UserRole.admin
+                                          ? const Color(0xFF6D28D9)
+                                          : (u.role == UserRole.it ? const Color(0xFF0284C7) : const Color(0xFF475569)),
+                                    ),
+                                  ),
+                                  const SizedBox(width: 4),
+                                  Icon(
+                                    Icons.arrow_drop_down,
+                                    size: 14,
+                                    color: u.role == UserRole.admin
+                                        ? const Color(0xFF6D28D9)
+                                        : (u.role == UserRole.it ? const Color(0xFF0284C7) : const Color(0xFF475569)),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ],
+                      );
+                      final userInfoCol = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          nameAndRole,
+                          const SizedBox(height: 2),
+                          Text('@${u.username} • ${u.email ?? "Chưa có email"}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ],
+                      );
+                      final deptInfoCol = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(u.departmentName ?? 'Chưa phân bổ', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
+                          Text(
+                            '${u.branchName ?? "Chưa gán trụ sở"} • SĐT: ${u.phone ?? "N/A"}',
+                            style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ],
+                      );
+                      final actionIcons = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: 'Sửa thông tin',
+                            child: IconButton(
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () => _showEditUserDialog(context, u),
+                              splashRadius: 18,
+                            ),
+                          ),
+                          Tooltip(
+                            message: 'Đặt lại mật khẩu',
+                            child: IconButton(
+                              icon: const Icon(Icons.key_outlined, size: 18, color: Colors.amber),
+                              onPressed: () => _showResetPasswordDialog(context, u),
+                              splashRadius: 18,
+                            ),
+                          ),
+                          Tooltip(
+                            message: u.status == 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
+                            child: IconButton(
+                              icon: Icon(
+                                u.status == 'active' ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
+                                size: 18,
+                                color: u.status == 'active' ? Colors.orange : Colors.green,
+                              ),
+                              onPressed: () => _toggleUserStatus(u),
+                              splashRadius: 18,
+                            ),
+                          ),
+                        ],
+                      );
+
+                      if (isCompact) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  avatar,
+                                  const SizedBox(width: 12),
+                                  Expanded(child: userInfoCol),
+                                  const SizedBox(width: 8),
+                                  StatusBadge(status: u.status),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(child: deptInfoCol),
+                                  actionIcons,
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
                       return Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
                         child: Row(
                           children: [
-                            CircleAvatar(
-                              backgroundColor: AppConstants.primaryBlue.withOpacity(0.15),
-                              foregroundColor: AppConstants.primaryBlue,
-                              radius: 18,
-                              child: Text(
-                                u.fullName.isNotEmpty ? u.fullName[0].toUpperCase() : 'U',
-                                style: const TextStyle(fontWeight: FontWeight.bold),
-                              ),
-                            ),
+                            avatar,
                             const SizedBox(width: 14),
-                            // User Info
-                            Expanded(
-                              flex: 4,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Row(
-                                    children: [
-                                      Text(u.fullName, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                      const SizedBox(width: 8),
-                                      PopupMenuButton<UserRole>(
-                                        tooltip: 'Nhấp để đổi vai trò nhanh',
-                                        initialValue: u.role,
-                                        onSelected: (newRole) async {
-                                          if (newRole == u.role) return;
-                                          final ok = await api.updateUser(u.userId, {'role_id': newRole.roleId});
-                                          if (ok) {
-                                            final idx = mock.users.indexWhere((user) => user.userId == u.userId);
-                                            if (idx != -1) {
-                                              mock.users[idx] = mock.users[idx].copyWith(role: newRole);
-                                            }
-                                            setState(() {});
-                                            _fetchData();
-                                            if (context.mounted) {
-                                              ScaffoldMessenger.of(context).showSnackBar(
-                                                SnackBar(
-                                                  content: Text('Đã cập nhật vai trò của @${u.username} thành: ${newRole.displayName}'),
-                                                  backgroundColor: const Color(0xFF10B981),
-                                                ),
-                                              );
-                                            }
-                                          }
-                                        },
-                                        itemBuilder: (context) => const [
-                                          PopupMenuItem(
-                                            value: UserRole.admin,
-                                            child: Row(
-                                              children: [
-                                                Icon(Icons.shield_rounded, size: 16, color: Color(0xFF8B5CF6)),
-                                                SizedBox(width: 8),
-                                                Text('Quản trị viên (Admin)'),
-                                              ],
-                                            ),
-                                          ),
-                                          PopupMenuItem(
-                                            value: UserRole.it,
-                                            child: Row(
-                                              children: [
-                                                Icon(Icons.support_agent_rounded, size: 16, color: Color(0xFF0284C7)),
-                                                SizedBox(width: 8),
-                                                Text('Kỹ thuật viên (IT Support)'),
-                                              ],
-                                            ),
-                                          ),
-                                          PopupMenuItem(
-                                            value: UserRole.employee,
-                                            child: Row(
-                                              children: [
-                                                Icon(Icons.person_rounded, size: 16, color: Color(0xFF64748B)),
-                                                SizedBox(width: 8),
-                                                Text('Nhân viên (Employee)'),
-                                              ],
-                                            ),
-                                          ),
-                                        ],
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 3),
-                                          decoration: BoxDecoration(
-                                            color: u.role == UserRole.admin
-                                                ? const Color(0xFFEDE9FE)
-                                                : (u.role == UserRole.it ? const Color(0xFFE0F2FE) : const Color(0xFFF1F5F9)),
-                                            borderRadius: BorderRadius.circular(4),
-                                            border: Border.all(
-                                              color: u.role == UserRole.admin
-                                                  ? const Color(0xFFC4B5FD)
-                                                  : (u.role == UserRole.it ? const Color(0xFFBAE6FD) : const Color(0xFFCBD5E1)),
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Text(
-                                                u.role.displayName,
-                                                style: TextStyle(
-                                                  fontSize: 11,
-                                                  fontWeight: FontWeight.bold,
-                                                  color: u.role == UserRole.admin
-                                                      ? const Color(0xFF6D28D9)
-                                                      : (u.role == UserRole.it ? const Color(0xFF0284C7) : const Color(0xFF475569)),
-                                                ),
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Icon(
-                                                Icons.arrow_drop_down,
-                                                size: 14,
-                                                color: u.role == UserRole.admin
-                                                    ? const Color(0xFF6D28D9)
-                                                    : (u.role == UserRole.it ? const Color(0xFF0284C7) : const Color(0xFF475569)),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                  const SizedBox(height: 2),
-                                  Text('@${u.username} • ${u.email ?? "Chưa có email"}', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                                ],
-                              ),
-                            ),
-                            // Dept, Branch & Phone
-                            Expanded(
-                              flex: 3,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(u.departmentName ?? 'Chưa phân bổ', style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
-                                  Text(
-                                    '${u.branchName ?? "Chưa gán trụ sở"} • SĐT: ${u.phone ?? "N/A"}',
-                                    style: const TextStyle(fontSize: 11, color: Color(0xFF94A3B8)),
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
-                                ],
-                              ),
-                            ),
-                            // Status Badge
+                            Expanded(flex: 4, child: userInfoCol),
+                            Expanded(flex: 3, child: deptInfoCol),
                             StatusBadge(status: u.status),
                             const SizedBox(width: 12),
-                            // Action Icons
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Tooltip(
-                                  message: 'Sửa thông tin',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.edit_outlined, size: 18),
-                                    onPressed: () => _showEditUserDialog(context, u),
-                                    splashRadius: 18,
-                                  ),
-                                ),
-                                Tooltip(
-                                  message: 'Đặt lại mật khẩu',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.key_outlined, size: 18, color: Colors.amber),
-                                    onPressed: () => _showResetPasswordDialog(context, u),
-                                    splashRadius: 18,
-                                  ),
-                                ),
-                                Tooltip(
-                                  message: u.status == 'active' ? 'Khóa tài khoản' : 'Mở khóa tài khoản',
-                                  child: IconButton(
-                                    icon: Icon(
-                                      u.status == 'active' ? Icons.lock_outline_rounded : Icons.lock_open_rounded,
-                                      size: 18,
-                                      color: u.status == 'active' ? Colors.orange : Colors.green,
-                                    ),
-                                    onPressed: () => _toggleUserStatus(u),
-                                    splashRadius: 18,
-                                  ),
-                                ),
-                              ],
-                            ),
+                            actionIcons,
                           ],
                         ),
                       );
@@ -1247,64 +1273,99 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                     separatorBuilder: (context, index) => const Divider(height: 1),
                     itemBuilder: (context, index) {
                       final d = depts[index];
+                      final deptAvatar = Container(
+                        padding: const EdgeInsets.all(10),
+                        decoration: BoxDecoration(
+                          color: AppConstants.primaryBlue.withOpacity(0.1),
+                          shape: BoxShape.circle,
+                        ),
+                        child: const Icon(Icons.corporate_fare_rounded, color: AppConstants.primaryBlue, size: 20),
+                      );
+                      final deptInfo = Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(d.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                          const SizedBox(height: 3),
+                          Text(d.description ?? 'Chưa có mô tả', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
+                        ],
+                      );
+                      final deptActions = Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          Tooltip(
+                            message: 'Xem danh sách nhân sự',
+                            child: IconButton(
+                              icon: const Icon(Icons.people_alt_outlined, size: 18, color: AppConstants.primaryBlue),
+                              onPressed: () => _showDeptMembersDialog(context, d),
+                              splashRadius: 18,
+                            ),
+                          ),
+                          Tooltip(
+                            message: 'Sửa phòng ban',
+                            child: IconButton(
+                              icon: const Icon(Icons.edit_outlined, size: 18),
+                              onPressed: () => _showEditDeptDialog(context, d),
+                              splashRadius: 18,
+                            ),
+                          ),
+                        ],
+                      );
+
+                      if (isCompact) {
+                        return Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  deptAvatar,
+                                  const SizedBox(width: 12),
+                                  Expanded(child: deptInfo),
+                                ],
+                              ),
+                              const SizedBox(height: 8),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Wrap(
+                                      spacing: 12,
+                                      runSpacing: 4,
+                                      children: [
+                                        Text('Trưởng phòng: ${d.managerName ?? "Chưa chỉ định"}', style: const TextStyle(fontSize: 12)),
+                                        Text(
+                                          '${d.memberCount} thành viên  •  ${d.deviceCount} máy tính',
+                                          style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppConstants.primaryBlue),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                  deptActions,
+                                ],
+                              ),
+                            ],
+                          ),
+                        );
+                      }
+
                       return Padding(
                         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                         child: Row(
                           children: [
-                            Container(
-                              padding: const EdgeInsets.all(10),
-                              decoration: BoxDecoration(
-                                color: AppConstants.primaryBlue.withOpacity(0.1),
-                                shape: BoxShape.circle,
-                              ),
-                              child: const Icon(Icons.corporate_fare_rounded, color: AppConstants.primaryBlue, size: 20),
-                            ),
+                            deptAvatar,
                             const SizedBox(width: 14),
-                            // Dept info
-                            Expanded(
-                              flex: 5,
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Text(d.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                  const SizedBox(height: 3),
-                                  Text(d.description ?? 'Chưa có mô tả', style: const TextStyle(fontSize: 12, color: Color(0xFF64748B))),
-                                ],
-                              ),
-                            ),
-                            // Manager
+                            Expanded(flex: 5, child: deptInfo),
                             Expanded(
                               flex: 3,
                               child: Text('Trưởng phòng: ${d.managerName ?? "Chưa chỉ định"}', style: const TextStyle(fontSize: 13)),
                             ),
-                            // Members & Devices count
                             Text(
                               '${d.memberCount} thành viên  •  ${d.deviceCount} máy tính',
                               style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppConstants.primaryBlue),
                             ),
                             const SizedBox(width: 16),
-                            // Dept Action Icons
-                            Row(
-                              mainAxisSize: MainAxisSize.min,
-                              children: [
-                                Tooltip(
-                                  message: 'Xem danh sách nhân sự',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.people_alt_outlined, size: 18, color: AppConstants.primaryBlue),
-                                    onPressed: () => _showDeptMembersDialog(context, d),
-                                    splashRadius: 18,
-                                  ),
-                                ),
-                                Tooltip(
-                                  message: 'Sửa phòng ban',
-                                  child: IconButton(
-                                    icon: const Icon(Icons.edit_outlined, size: 18),
-                                    onPressed: () => _showEditDeptDialog(context, d),
-                                    splashRadius: 18,
-                                  ),
-                                ),
-                              ],
-                            ),
+                            deptActions,
                           ],
                         ),
                       );
@@ -1342,75 +1403,109 @@ class _UsersDeptsPageState extends State<UsersDeptsPage> with SingleTickerProvid
                           separatorBuilder: (context, index) => const Divider(height: 1),
                           itemBuilder: (context, index) {
                             final b = branches[index];
+                            final branchAvatar = Container(
+                              padding: const EdgeInsets.all(10),
+                              decoration: BoxDecoration(
+                                color: AppConstants.primaryBlue.withOpacity(0.1),
+                                shape: BoxShape.circle,
+                              ),
+                              child: const Icon(Icons.location_city_rounded, color: AppConstants.primaryBlue, size: 20),
+                            );
+                            final branchInfo = Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Wrap(
+                                  crossAxisAlignment: WrapCrossAlignment.center,
+                                  spacing: 8,
+                                  runSpacing: 4,
+                                  children: [
+                                    Text(b.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
+                                    Container(
+                                      padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
+                                      decoration: BoxDecoration(
+                                        color: AppConstants.primaryBlue.withOpacity(0.12),
+                                        borderRadius: BorderRadius.circular(4),
+                                      ),
+                                      child: Text(
+                                        b.code,
+                                        style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primaryBlue),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 3),
+                                Text(
+                                  'Địa chỉ: ${b.address ?? "Chưa cập nhật"}  •  Subnet: ${b.ipSubnet ?? "N/A"}',
+                                  style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
+                                ),
+                              ],
+                            );
+                            final branchActions = Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Tooltip(
+                                  message: 'Sửa trụ sở',
+                                  child: IconButton(
+                                    icon: const Icon(Icons.edit_outlined, size: 18),
+                                    onPressed: () => _showBranchDialog(context, branch: b),
+                                    splashRadius: 18,
+                                  ),
+                                ),
+                                Tooltip(
+                                  message: 'Xóa trụ sở',
+                                  child: IconButton(
+                                    icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
+                                    onPressed: () => _confirmDeleteBranch(context, b),
+                                    splashRadius: 18,
+                                  ),
+                                ),
+                              ],
+                            );
+
+                            if (isCompact) {
+                              return Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
+                                  children: [
+                                    Row(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        branchAvatar,
+                                        const SizedBox(width: 12),
+                                        Expanded(child: branchInfo),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 8),
+                                    Row(
+                                      children: [
+                                        Expanded(
+                                          child: Text(
+                                            '${b.memberCount} nhân sự  •  ${b.deviceCount} thiết bị',
+                                            style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppConstants.primaryBlue),
+                                          ),
+                                        ),
+                                        branchActions,
+                                      ],
+                                    ),
+                                  ],
+                                ),
+                              );
+                            }
+
                             return Padding(
                               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
                               child: Row(
                                 children: [
-                                  Container(
-                                    padding: const EdgeInsets.all(10),
-                                    decoration: BoxDecoration(
-                                      color: AppConstants.primaryBlue.withOpacity(0.1),
-                                      shape: BoxShape.circle,
-                                    ),
-                                    child: const Icon(Icons.location_city_rounded, color: AppConstants.primaryBlue, size: 20),
-                                  ),
+                                  branchAvatar,
                                   const SizedBox(width: 14),
-                                  Expanded(
-                                    flex: 5,
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.start,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Text(b.name, style: const TextStyle(fontWeight: FontWeight.bold, fontSize: 14)),
-                                            const SizedBox(width: 8),
-                                            Container(
-                                              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 2),
-                                              decoration: BoxDecoration(
-                                                color: AppConstants.primaryBlue.withOpacity(0.12),
-                                                borderRadius: BorderRadius.circular(4),
-                                              ),
-                                              child: Text(
-                                                b.code,
-                                                style: const TextStyle(fontSize: 11, fontWeight: FontWeight.bold, color: AppConstants.primaryBlue),
-                                              ),
-                                            ),
-                                          ],
-                                        ),
-                                        const SizedBox(height: 3),
-                                        Text(
-                                          'Địa chỉ: ${b.address ?? "Chưa cập nhật"}  •  Subnet: ${b.ipSubnet ?? "N/A"}',
-                                          style: const TextStyle(fontSize: 12, color: Color(0xFF64748B)),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
+                                  Expanded(flex: 5, child: branchInfo),
                                   Text(
                                     '${b.memberCount} nhân sự  •  ${b.deviceCount} thiết bị',
                                     style: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600, color: AppConstants.primaryBlue),
                                   ),
                                   const SizedBox(width: 16),
-                                  Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Tooltip(
-                                        message: 'Sửa trụ sở',
-                                        child: IconButton(
-                                          icon: const Icon(Icons.edit_outlined, size: 18),
-                                          onPressed: () => _showBranchDialog(context, branch: b),
-                                          splashRadius: 18,
-                                        ),
-                                      ),
-                                      Tooltip(
-                                        message: 'Xóa trụ sở',
-                                        child: IconButton(
-                                          icon: const Icon(Icons.delete_outline_rounded, size: 18, color: Colors.redAccent),
-                                          onPressed: () => _confirmDeleteBranch(context, b),
-                                          splashRadius: 18,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
+                                  branchActions,
                                 ],
                               ),
                             );
