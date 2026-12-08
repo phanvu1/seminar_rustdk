@@ -1,0 +1,24 @@
+VYNEX CLIENT ONLY (WINDOWS) - DANH CHO MAY CHI DUNG WEB MANAGER
+================================================================
+
+1. Yeu cau truoc khi chay:
+   - Da cai va bat WireGuard VPN (.conf do Admin cap).
+   - Truy cap Web Manager tai: http://10.13.13.1:8080
+
+2. Cac file trong thu muc:
+   - vynex.exe                   : Engine dieu khien / nhan ho tro tu xa.
+   - sync_client_config.bat      : (Chay 1 lan) Tu lay ID/Relay/API/Key tu VPS ghi vao RustDesk2.toml.
+   - register_vynex_url.bat      : (May IT/Admin) Dang ky giao thuc vynex:// de bam "Ket noi" tu Web.
+   - install_client_service.bat  : (May Nhan vien) Cho vynex.exe tu chay ngam khi bat Windows.
+   - uninstall_client_service.bat: Go che do tu chay ngam.
+
+3. Quy trinh nhanh:
+   - May IT / Admin (chi dung Web):
+     1) Chay sync_client_config.bat (1 lan)
+     2) Chay register_vynex_url.bat (1 lan)
+     3) Mo http://10.13.13.1:8080 tren trinh duyet va bam Ket noi.
+   - May Nhan vien (chi nhan ho tro):
+     1) Chay sync_client_config.bat (1 lan)
+     2) Chay install_client_service.bat (1 lan)
+     3) Neu muon dung mat khau co dinh de IT khong bi hoi lai mat khau moi phien,
+        mo vynex.exe -> Cai dat -> Bao mat -> dat Mat khau co dinh.
