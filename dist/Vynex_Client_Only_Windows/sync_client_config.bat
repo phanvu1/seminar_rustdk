@@ -27,6 +27,7 @@ if %errorlevel% neq 0 (
 
 taskkill /IM vynex.exe /F >nul 2>&1
 timeout /t 1 /nobreak >nul
+start "" /D "%~dp0" "%~dp0vynex.exe" --server
 start "" /D "%~dp0" "%~dp0vynex.exe" --tray
-echo [OK] Da khoi dong lai vynex.exe voi cau hinh moi!
+echo [OK] Da khoi dong lai vynex.exe (Server + Tray) voi cau hinh moi!
 pause

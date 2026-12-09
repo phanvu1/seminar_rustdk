@@ -5,6 +5,7 @@ if "%CLIENT_DIR:~-1%"=="\" set "CLIENT_DIR=%CLIENT_DIR:~0,-1%"
 set "CLIENT_EXE=%CLIENT_DIR%\vynex.exe"
 if not exist "%CLIENT_EXE%" set "CLIENT_EXE=%CLIENT_DIR%\rustdesk.exe"
 
+reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "VynexClientServer" /f >nul 2>&1
 reg delete "HKCU\Software\Microsoft\Windows\CurrentVersion\Run" /v "VynexClientTray" /f >nul 2>&1
 net session >nul 2>&1
 if %errorlevel%==0 (

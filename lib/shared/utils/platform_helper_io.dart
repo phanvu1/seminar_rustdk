@@ -177,21 +177,7 @@ Future<Map<String, dynamic>> syncClientTomlConfig({
     }
 
     // Restart running vynex.exe if active so it picks up the updated TOML immediately
-    bool restarted = false;
-    try {
-      final procRes = await Process.run('powershell', [
-        '-NoProfile',
-        '-Command',
-        r'(Get-Process vynex -ErrorAction SilentlyContinue | Select-Object -First 1).Path',
-      ]);
-      final exePath = procRes.stdout.toString().trim();
-      if (exePath.isNotEmpty && await File(exePath).exists()) {
-        await Process.run('taskkill', ['/IM', 'vynex.exe', '/F']);
-        await Future.delayed(const Duration(milliseconds: 350));
-        await Process.start(exePath, ['--tray'], mode: ProcessStartMode.detached);
-        restarted = true;
-      }
-    } catch (_) {}
+    final restarted = await _restartWindowsVynexIfRunning();
 
     return {
       'synced': true,
@@ -270,6 +256,26 @@ String _generateRandomPermanentPassword({int length = 16}) {
   return List.generate(length, (_) => chars[rng.nextInt(chars.length)]).join();
 }
 
+Future<bool> _restartWindowsVynexIfRunning() async {
+  if (!Platform.isWindows) return false;
+  try {
+    final procRes = await Process.run('powershell', [
+      '-NoProfile',
+      '-Command',
+      r'(Get-Process vynex -ErrorAction SilentlyContinue | Select-Object -First 1).Path',
+    ]);
+    final exePath = procRes.stdout.toString().trim();
+    if (exePath.isNotEmpty && await File(exePath).exists()) {
+      await Process.run('taskkill', ['/IM', 'vynex.exe', '/F']);
+      await Future.delayed(const Duration(milliseconds: 350));
+      await Process.start(exePath, ['--server'], mode: ProcessStartMode.detached);
+      await Process.start(exePath, ['--tray'], mode: ProcessStartMode.detached);
+      return true;
+    }
+  } catch (_) {}
+  return false;
+}
+
 Future<Map<String, dynamic>?> ensureLocalClientPermanentPassword() async {
   try {
     final sep = Platform.pathSeparator;
@@ -317,19 +323,7 @@ Future<Map<String, dynamic>?> ensureLocalClientPermanentPassword() async {
     }
 
     if (updatedToml && Platform.isWindows) {
-      try {
-        final procRes = await Process.run('powershell', [
-          '-NoProfile',
-          '-Command',
-          r'(Get-Process vynex -ErrorAction SilentlyContinue | Select-Object -First 1).Path',
-        ]);
-        final exePath = procRes.stdout.toString().trim();
-        if (exePath.isNotEmpty && await File(exePath).exists()) {
-          await Process.run('taskkill', ['/IM', 'vynex.exe', '/F']);
-          await Future.delayed(const Duration(milliseconds: 350));
-          await Process.start(exePath, ['--tray'], mode: ProcessStartMode.detached);
-        }
-      } catch (_) {}
+      await _restartWindowsVynexIfRunning();
     }
 
     return {
